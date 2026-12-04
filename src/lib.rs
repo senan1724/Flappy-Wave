@@ -346,9 +346,9 @@ impl Game {
         let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
         let theme = ls_get("fw_theme").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(2);
         audio_set_muted(muted);
-        let wave_col = ls_get("fw_wave_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
-        let icon_col = ls_get("fw_icon_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
-        let icon_face_col = ls_get("fw_icon_face_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
+                let wave_col = ls_get("fw_wave_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
+        let icon_col = ls_get("fw_icon_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
+        let icon_face_col = ls_get("fw_icon_face_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
 
         let mut g = Game {
             canvas, ctx,
@@ -387,7 +387,7 @@ impl Game {
         for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.theme);
         }
-        for i in 0..8 {
+        for i in 0..PALETTE.len() {
             let _ = el(&format!("wave-{}", i)).class_list().toggle_with_force("active", i == self.wave_col);
             let _ = el(&format!("icon-{}", i)).class_list().toggle_with_force("active", i == self.icon_col);
             let _ = el(&format!("face-{}", i)).class_list().toggle_with_force("active", i == self.icon_face_col);
@@ -1382,19 +1382,18 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let g = game.clone();
         click(id, move || { g.borrow_mut().set_theme(i); });
     }
-    for i in 0..8 {
+    for i in 0..PALETTE.len() {
         let g = game.clone();
         click(&format!("wave-{}", i), move || { g.borrow_mut().set_wave_col(i); });
     }
-    for i in 0..8 {
+    for i in 0..PALETTE.len() {
         let g = game.clone();
         click(&format!("icon-{}", i), move || { g.borrow_mut().set_icon_col(i); });
     }
-    for i in 0..8 {
+    for i in 0..PALETTE.len() {
         let g = game.clone();
         click(&format!("face-{}", i), move || { g.borrow_mut().set_icon_face_col(i); });
     }
-
     {
         let g = game.clone();
         click("btn-launch", move || { g.borrow_mut().start_run(); });
