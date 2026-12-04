@@ -467,14 +467,21 @@ impl Game {
     }
 
     // ------------------------------ input handlers ------------------------------
-    fn on_key_down(&mut self, e: KeyboardEvent) {
+        fn on_key_down(&mut self, e: KeyboardEvent) {
         let code = e.code();
         let on_btn = e.target()
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
             .and_then(|el| el.closest("button").ok().flatten())
             .is_some();
         match code.as_str() {
-            "Space" | "ArrowUp" | "KeyW" => { self.key_hold = false; self.sync_input(); }
+            "Space" | "ArrowUp" | "KeyW" => {
+                if on_btn && code == "Space" { return; }
+                let _ = e.prevent_default();
+                audio_unlock();
+                self.key_hold = true;
+                self.sync_input();
+                if !e.repeat() { self.press_action(); }
+            }
             "Enter" => {
                 if on_btn { return; }
                 audio_unlock();
@@ -486,6 +493,7 @@ impl Game {
             _ => {}
         }
     }
+
     fn on_key_up(&mut self, e: KeyboardEvent) {
         match e.code().as_str() {
             "Space" | "ArrowUp" | "KeyW" => { self.key_hold = false; self.sync_input(); }
