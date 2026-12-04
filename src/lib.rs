@@ -161,10 +161,6 @@ const PALETTE: [&str; 8] = [
     "#ffffff", "#25e2ff", "#ff2fd6", "#8dff4a",
     "#ffe600", "#ff8a1f", "#ff3355", "#8a5cff",
 ];
-const PALETTE_FACE: [&str; 8] = [
-    "#0d0d14", "#0d0d14", "#ffffff", "#0d0d14",
-    "#0d0d14", "#ffffff", "#ffffff", "#ffffff",
-];
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -321,6 +317,7 @@ struct Game {
     theme: usize,
     wave_col: usize,
     icon_col: usize,
+    icon_face_col: usize,
 }
 
 impl Game {
@@ -351,13 +348,14 @@ impl Game {
         audio_set_muted(muted);
         let wave_col = ls_get("fw_wave_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
         let icon_col = ls_get("fw_icon_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
+        let icon_face_col = ls_get("fw_icon_face_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
 
         let mut g = Game {
             canvas, ctx,
             cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
             rng,
             state: State::Menu,
-            diff, theme, wave_col, icon_col, muted, bests,
+            diff, theme, wave_col, icon_col, icon_face_col, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -392,6 +390,7 @@ impl Game {
         for i in 0..8 {
             let _ = el(&format!("wave-{}", i)).class_list().toggle_with_force("active", i == self.wave_col);
             let _ = el(&format!("icon-{}", i)).class_list().toggle_with_force("active", i == self.icon_col);
+            let _ = el(&format!("face-{}", i)).class_list().toggle_with_force("active", i == self.icon_face_col);
         }
         let mb = el("btn-mute");
         let _ = mb.class_list().toggle_with_force("muted", self.muted);
@@ -541,6 +540,13 @@ impl Game {
     fn set_icon_col(&mut self, i: usize) {
         self.icon_col = i;
         ls_set("fw_icon_col", &i.to_string());
+        audio_unlock();
+        audio_sfx("click");
+        self.sync_static_ui();
+    }
+    fn set_icon_face_col(&mut self, i: usize) {
+        self.icon_face_col = i;
+        ls_set("fw_icon_face_col", &i.to_string());
         audio_unlock();
         audio_sfx("click");
         self.sync_static_ui();
@@ -1206,7 +1212,7 @@ impl Game {
         c.begin_path();
         let _ = c.arc(px, py, r, 0.0, 6.2832);
         c.fill();
-        fill(c, PALETTE_FACE[self.icon_col]);
+        fill(c, PALETTE[self.icon_face_col]);
         c.fill_rect(px - r * 0.4, py - r * 0.4, r * 0.8, r * 0.8);
         fill(c, WHITE);
         c.fill_rect(px - r * 0.5, py - r * 0.6, 2.0, 2.0);
@@ -1383,6 +1389,10 @@ fn wire(game: &Rc<RefCell<Game>>) {
     for i in 0..8 {
         let g = game.clone();
         click(&format!("icon-{}", i), move || { g.borrow_mut().set_icon_col(i); });
+    }
+    for i in 0..8 {
+        let g = game.clone();
+        click(&format!("face-{}", i), move || { g.borrow_mut().set_icon_face_col(i); });
     }
 
     {
