@@ -1,1 +1,1 @@
-/Users/sanannovruzov/flappy-wave/target/wasm32-unknown-unknown/release/flappy_wave.wasm: /Users/sanannovruzov/flappy-wave/src/lib.rs
+/Users/sanannovruzov/Documents/Flappy\ wave/Flappy-Wave/target/wasm32-unknown-unknown/release/flappy_wave.wasm: /Users/sanannovruzov/Documents/Flappy\ wave/Flappy-Wave/src/lib.rs
