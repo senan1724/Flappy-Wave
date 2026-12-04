@@ -157,9 +157,9 @@ const THEMES: [Theme; 3] = [
     },
 ];
 
-const PALETTE: [&str; 8] = [
+const PALETTE: [&str; 9] = [
     "#ffffff", "#25e2ff", "#ff2fd6", "#8dff4a",
-    "#ffe600", "#ff8a1f", "#ff3355", "#8a5cff",
+    "#ffe600", "#ff8a1f", "#ff3355", "#8a5cff", "#0d0d14"
 ];
 
 // ---------------------------------------------------------------------------
