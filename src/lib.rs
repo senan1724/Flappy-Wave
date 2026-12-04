@@ -238,6 +238,8 @@ struct Game {
     auto_up: bool,
     ptr_count: i32,
     key_hold: bool,
+    held_logged: bool,
+    flips: Vec<(f64, bool)>,
     mini: bool,
     size_cur: f64,
     mini_left: u8,
@@ -300,7 +302,7 @@ impl Game {
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
-            ptr_count: 0, key_hold: false,
+            ptr_count: 0, key_hold: false, held_logged: false, flips: Vec::new(),
             mini: false, size_cur: SIZE_N,
             mini_left: 0, normal_since: 99, spawned: 0,
             next_spawn_x: 720.0, last_center: 0.5,
@@ -369,6 +371,9 @@ impl Game {
         self.shards.clear();
         self.particles.clear();
         self.popups.clear();
+        self.flips.clear();
+        self.hold = self.ptr_count > 0 || self.key_hold;
+        self.held_logged = self.hold;
         show("menu", false);
         show("death", false);
         show("pause", false);
@@ -413,6 +418,7 @@ impl Game {
         self.ptr_count = 0;
         self.key_hold = false;
         self.hold = false;
+        self.held_logged = false; self.flips.clear();
         audio_music(false);
         show("pause", true);
         self.sync_pause_btn();
@@ -435,6 +441,7 @@ impl Game {
     fn auto_pause(&mut self) {
         self.ptr_count = 0;
         self.key_hold = false;
+        self.held_logged = false; self.flips.clear();
         if self.state == State::Playing { self.pause(); }
     }
     fn toggle_mute(&mut self) {
@@ -467,13 +474,7 @@ impl Game {
             .and_then(|el| el.closest("button").ok().flatten())
             .is_some();
         match code.as_str() {
-            "Space" | "ArrowUp" | "KeyW" => {
-                if on_btn && code == "Space" { return; }
-                let _ = e.prevent_default();
-                audio_unlock();
-                self.key_hold = true;
-                if !e.repeat() { self.press_action(); }
-            }
+            "Space" | "ArrowUp" | "KeyW" => { self.key_hold = false; self.sync_input(); }
             "Enter" => {
                 if on_btn { return; }
                 audio_unlock();
@@ -489,6 +490,15 @@ impl Game {
         match e.code().as_str() {
             "Space" | "ArrowUp" | "KeyW" => self.key_hold = false,
             _ => {}
+        }
+    }
+
+    fn sync_input(&mut self) {
+        let h = self.ptr_count > 0 || self.key_hold;
+        if h != self.held_logged {
+            self.held_logged = h;
+            self.flips.push((js_sys::Date::now(), h));
+            if self.flips.len() > 64 { self.flips.remove(0); }
         }
     }
 
@@ -583,6 +593,7 @@ impl Game {
         self.shake = 16.0;
         self.flash = 0.55;
         self.flash_col = RED;
+        self.held_logged = false; self.flips.clear();
         let col = if self.mini { MAGENTA } else { CYAN };
         self.burst(px, py, col, 44, 330.0);
         self.burst(px, py, INK, 10, 260.0);
@@ -638,8 +649,8 @@ impl Game {
             }
             let mini = self.mini_left > 0;
             let warm = if self.spawned < 3 { 28.0 } else { 0.0 };
-            let gap = (self.gap_for(mini) + warm).min(self.h * 0.6);
-            let sp = self.spacing(mini);
+            let tight = !mini && self.spawned > 5 && self.rng.chance(0.18);
+            let gap = (self.gap_for(mini) * if tight { 0.62 } else { 1.0 } + warm).min(self.h * 0.6);            let sp = self.spacing(mini);
             let tan = if mini { TAN_M } else { 1.0 };
             let warmk = if self.spawned < 3 { 0.5 } else { 1.0 };
             let maxd = (sp * tan * 0.62).min(0.30 * self.h) * warmk;
@@ -740,60 +751,74 @@ impl Game {
 
     fn update_playing(&mut self, dt: f64) {
         self.t += dt;
-        let hold = self.ptr_count > 0 || self.key_hold;
-        self.hold = hold;
         let d = &DIFFS[self.diff];
         let sp = (d.base + (self.gates_passed as f64 * d.ramp).min(d.cap))
             * if self.mini { MINI_MULT } else { 1.0 };
         self.speed_cur = sp;
         let tan = if self.mini { TAN_M } else { 1.0 };
-        let vy = sp * tan * if hold { -1.0 } else { 1.0 };
-        let dx = sp * dt;
-        let n = ((dx / 7.0).ceil() as usize).max(1);
         let hb = if self.mini { HB_M } else { HB_N };
+
+        let now = js_sys::Date::now();
+        let start = now - dt * 1000.0;
+        let mut hold = self.hold;
+        let mut pending: Vec<(f64, bool)> = Vec::new();
+        for f in self.flips.drain(..) {
+            if f.0 <= start { hold = f.1; } else { pending.push(f); }
+        }
+        pending.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+
         let mut passed = 0u32;
         let mut got = 0u32;
         let mut portal = None;
         let mut died = false;
-
-        for _ in 0..n {
-            let prev = self.world_x + PX;
-            self.world_x += dx / n as f64;
-            self.player_y += vy * (dt / n as f64) / self.h;
-            let px = self.world_x + PX;
-            let py = self.player_y * self.h;
-
-            for p in self.portals.iter_mut() {
-                if !p.done && p.x > prev && p.x <= px {
-                    p.done = true;
-                    portal = Some(p.to_mini);
+        let mut dir = if hold { -1.0 } else { 1.0 };
+        let mut t_cur = start;
+        let mut idx = 0;
+        loop {
+            let seg_end = if idx < pending.len() { pending[idx].0.min(now) } else { now };
+            let seg_dt = ((seg_end - t_cur) / 1000.0).max(0.0);
+            let dx = sp * seg_dt;
+            let n = ((dx / 7.0).ceil() as usize).max(1);
+            for _ in 0..n {
+                let prev = self.world_x + PX;
+                self.world_x += dx / n as f64;
+                self.player_y += sp * tan * dir * (seg_dt / n as f64) / self.h;
+                let px = self.world_x + PX;
+                let py = self.player_y * self.h;
+                for p in self.portals.iter_mut() {
+                    if !p.done && p.x > prev && p.x <= px { p.done = true; portal = Some(p.to_mini); }
                 }
-            }
-            if py - hb <= RAIL || py + hb >= self.h - RAIL { died = true; break; }
-            for g in self.gates.iter_mut() {
-                if px + hb > g.x && px - hb < g.x + GATE_W {
-                    let gt = g.center * self.h - g.gap * 0.5;
-                    let gb = g.center * self.h + g.gap * 0.5;
-                    if py - hb < gt || py + hb > gb { died = true; break; }
+                if py - hb <= RAIL || py + hb >= self.h - RAIL { died = true; break; }
+                for g in self.gates.iter_mut() {
+                    if px + hb > g.x && px - hb < g.x + GATE_W {
+                        let gt = g.center * self.h - g.gap * 0.5;
+                        let gb = g.center * self.h + g.gap * 0.5;
+                        if py - hb < gt || py + hb > gb { died = true; break; }
+                    }
+                    if !g.passed && g.x + GATE_W < px - hb { g.passed = true; passed += 1; }
                 }
-                if !g.passed && g.x + GATE_W < px - hb {
-                    g.passed = true;
-                    passed += 1;
-                }
-            }
-            if died { break; }
-            for s in self.shards.iter_mut() {
-                if !s.taken {
-                    let ddx = px - s.x;
-                    let ddy = py - s.y * self.h;
-                    if ddx * ddx + ddy * ddy < 26.0 * 26.0 {
-                        s.taken = true;
-                        got += 1;
+                if died { break; }
+                for s in self.shards.iter_mut() {
+                    if !s.taken {
+                        let ddx = px - s.x;
+                        let ddy = py - s.y * self.h;
+                        if ddx * ddx + ddy * ddy < 26.0 * 26.0 { s.taken = true; got += 1; }
                     }
                 }
+                self.trail.push((px, self.player_y, self.mini));
             }
-            self.trail.push((px, self.player_y, self.mini));
+            if died { break; }
+            if idx < pending.len() {
+                let px = self.world_x + PX;
+                self.trail.push((px, self.player_y, self.mini));
+                hold = pending[idx].1;
+                dir = if hold { -1.0 } else { 1.0 };
+                idx += 1;
+                t_cur = seg_end;
+                if t_cur >= now { break; }
+            } else { break; }
         }
+        self.hold = hold;
 
         let px = self.world_x + PX;
         let py = self.player_y * self.h;
@@ -953,7 +978,7 @@ impl Game {
             c.set_line_width(2.0);
             c.stroke_rect(sx + 1.0, RAIL, GATE_W - 2.0, top_h);
             c.stroke_rect(sx + 1.0, gb, GATE_W - 2.0, bot_h);
-            fill(c, if g.mini { YELLOW } else { ACID });
+            fill(c, if g.mini { YELLOW } else if g.gap < 130.0 { CYAN } else { ACID });
             c.fill_rect(sx - 2.0, gt - 4.0, GATE_W + 4.0, 4.0);
             c.fill_rect(sx - 2.0, gb, GATE_W + 4.0, 4.0);
         }
@@ -1147,6 +1172,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
             audio_unlock();
             let mut gm = g.borrow_mut();
             gm.ptr_count += 1;
+            gm.sync_input();
             gm.press_action();
         });
     }
@@ -1155,6 +1181,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
         listen!(&win, "pointerup", web_sys::Event, move |_e: web_sys::Event| {
             let mut gm = g.borrow_mut();
             gm.ptr_count = (gm.ptr_count - 1).max(0);
+            gm.sync_input();
         });
     }
     {
@@ -1197,7 +1224,9 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let g = game.clone();
         listen!(&el(id), "pointerdown", web_sys::Event, move |_e: web_sys::Event| {
             audio_unlock();
-            g.borrow_mut().ptr_count += 1;
+            let mut gm = g.borrow_mut();
+            gm.ptr_count += 1;
+            gm.sync_input();
         });
     }
 
