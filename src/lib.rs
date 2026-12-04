@@ -89,14 +89,8 @@ const GREEN: &str = "#8dff4a";
 const AMBER: &str = "#ffb02e";
 const RED: &str = "#ff3355";
 const INK: &str = "#eef4ff";
-const FIELD: &str = "#e01226";
-const FIELD_DARK: &str = "#c00e20";
-const PURPLE: &str = "#7a1fd0";
-const BLACK: &str = "#0d0d14";
-const ACID: &str = "#aaff00";
-const YELLOW: &str = "#ffe600";
-const PINK: &str = "#ff2fd6";
 const WHITE: &str = "#ffffff";
+const BLACK: &str = "#0d0d14";
 const CONFETTI: [&str; 6] = [CYAN, MAGENTA, GREEN, AMBER, VIOLET, INK];
 
 struct Diff {
@@ -113,6 +107,54 @@ const DIFFS: [Diff; 3] = [
     Diff { name: "CHILL",   base: 250.0, gap: 218.0, ramp: 4.0, cap: 150.0, sp: 352.0, mini: 0.0,  cool: 3 },
     Diff { name: "CLASSIC", base: 295.0, gap: 196.0, ramp: 5.0, cap: 185.0, sp: 332.0, mini: 0.22, cool: 3 },
     Diff { name: "TURBO",   base: 345.0, gap: 180.0, ramp: 6.0, cap: 205.0, sp: 316.0, mini: 0.42, cool: 2 },
+];
+
+struct Theme {
+    name: &'static str,
+    field: &'static str,
+    field2: &'static str,
+    pattern: u8,
+    rail: &'static str,
+    rail2: &'static str,
+    trim1: &'static str,
+    trim2: &'static str,
+    gate: &'static str,
+    gate_edge: &'static str,
+    lip: &'static str,
+    lip_mini: &'static str,
+    trail: &'static str,
+    trail_core: &'static str,
+    icon: &'static str,
+    icon_face: &'static str,
+    shard: &'static str,
+    portal_mini: &'static str,
+    portal_grow: &'static str,
+}
+const THEMES: [Theme; 3] = [
+    Theme {
+        name: "DEADLOCKED",
+        field: "#e01226", field2: "#c00e20", pattern: 0,
+        rail: "#7a1fd0", rail2: "#0d0d14", trim1: "#aaff00", trim2: "#ffe600",
+        gate: "#0d0d14", gate_edge: "#7a1fd0", lip: "#aaff00", lip_mini: "#ffe600",
+        trail: "#ff2fd6", trail_core: "#ffffff", icon: "#25e2ff", icon_face: "#ff2fd6",
+        shard: "#8dff4a", portal_mini: "#ffe600", portal_grow: "#25e2ff",
+    },
+    Theme {
+        name: "TOE 2",
+        field: "#1746c8", field2: "#123a9a", pattern: 1,
+        rail: "#062049", rail2: "#04122b", trim1: "#35e835", trim2: "#a4ff4f",
+        gate: "#062049", gate_edge: "#35e0ff", lip: "#b6ff5e", lip_mini: "#ffe600",
+        trail: "#45e93a", trail_core: "#d8ff9a", icon: "#45e93a", icon_face: "#ffffff",
+        shard: "#9ff3ff", portal_mini: "#ffe600", portal_grow: "#9ff3ff",
+    },
+    Theme {
+        name: "BLAST PROC",
+        field: "#3ec91c", field2: "#49d624", pattern: 2,
+        rail: "#0d0d14", rail2: "#262626", trim1: "#ffe600", trim2: "#b6ff5e",
+        gate: "#0d0d14", gate_edge: "#ffffff", lip: "#ffe600", lip_mini: "#7dff4f",
+        trail: "#ffffff", trail_core: "#ffffff", icon: "#ffffff", icon_face: "#0d0d14",
+        shard: "#ffe600", portal_mini: "#ffe600", portal_grow: "#ffffff",
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -143,10 +185,10 @@ impl Rng {
 }
 
 fn fill(c: &Ctx, s: &str) {
-    c.set_fill_style(&JsValue::from_str(s));
+    c.set_fill_style_str(s);
 }
 fn stroke(c: &Ctx, s: &str) {
-    c.set_stroke_style(&JsValue::from_str(s));
+    c.set_stroke_style_str(s);
 }
 fn rr(c: &Ctx, x: f64, y: f64, w: f64, h: f64, r: f64) {
     let r = r.min(w / 2.0).min(h / 2.0);
@@ -267,6 +309,7 @@ struct Game {
     particles: Vec<Particle>,
     popups: Vec<Popup>,
     shapes: Vec<BgShape>,
+    theme: usize,
 }
 
 impl Game {
@@ -293,6 +336,7 @@ impl Game {
         ];
         let diff = ls_get("fw_diff").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).min(2);
         let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
+        let theme = ls_get("fw_theme").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(2);
         audio_set_muted(muted);
 
         let mut g = Game {
@@ -300,7 +344,7 @@ impl Game {
             cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
             rng,
             state: State::Menu,
-            diff, muted, bests,
+            diff, theme, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -328,6 +372,9 @@ impl Game {
         txt("m-best", &self.bests[self.diff].to_string());
         for (i, id) in ["diff-chill", "diff-classic", "diff-turbo"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.diff);
+        }
+        for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
+            let _ = el(id).class_list().toggle_with_force("active", i == self.theme);
         }
         let mb = el("btn-mute");
         let _ = mb.class_list().toggle_with_force("muted", self.muted);
@@ -460,6 +507,13 @@ impl Game {
         audio_sfx("click");
         self.sync_static_ui();
     }
+    fn set_theme(&mut self, i: usize) {
+        self.theme = i;
+        ls_set("fw_theme", &i.to_string());
+        audio_unlock();
+        audio_sfx("click");
+        self.sync_static_ui();
+    }
     fn press_action(&mut self) {
         match self.state {
             State::Menu => self.start_run(),
@@ -554,7 +608,7 @@ impl Game {
     fn thrust(&mut self, n: usize) {
         let px = self.world_x + PX;
         let py = self.player_y * self.h;
-        let col = if self.mini { MAGENTA } else { CYAN };
+        let col = THEMES[self.theme].trail;
         let tan = if self.mini { TAN_M } else { 1.0 };
         for _ in 0..n {
             self.particles.push(Particle {
@@ -571,7 +625,7 @@ impl Game {
 
     fn apply_portal(&mut self, to_mini: bool, px: f64, py: f64) {
         self.mini = to_mini;
-        let col = if to_mini { MAGENTA } else { CYAN };
+        let col = if to_mini { THEMES[self.theme].portal_mini } else { THEMES[self.theme].portal_grow };
         audio_sfx(if to_mini { "mini" } else { "grow" });
         self.popup(px + 30.0, self.player_y - 0.07,
             if to_mini { "MINI WAVE!" } else { "NORMAL" }, col, 24.0);
@@ -604,7 +658,7 @@ impl Game {
         self.flash = 0.55;
         self.flash_col = RED;
         self.held_logged = false; self.flips.clear();
-        let col = if self.mini { MAGENTA } else { CYAN };
+        let col = THEMES[self.theme].trail;
         self.burst(px, py, col, 44, 330.0);
         self.burst(px, py, INK, 10, 260.0);
         self.ring(px, py, col);
@@ -840,17 +894,17 @@ impl Game {
             self.gates_passed += passed;
             self.score += passed;
             self.score_pulse = 1.0;
-            self.popup(px + 20.0, self.player_y - 0.04, "+1", CYAN, 20.0);
+            self.popup(px + 20.0, self.player_y - 0.04, "+1", WHITE, 20.0);
             audio_sfx("pass");
             audio_intensity((self.gates_passed as f64 / 40.0).min(1.0));
         }
         if got > 0 {
             self.shards_got += got;
             self.score += 2 * got;
-            self.popup(px + 20.0, self.player_y - 0.08, "+2", GREEN, 20.0);
+            self.popup(px + 20.0, self.player_y - 0.08, "+2", THEMES[self.theme].shard, 20.0);
             audio_sfx("shard");
-            self.burst(px, py, GREEN, 14, 180.0);
-            self.ring(px, py, GREEN);
+            self.burst(px, py, THEMES[self.theme].shard, 14, 180.0);
+            self.ring(px, py, THEMES[self.theme].shard);
         }
         if passed > 0 || got > 0 { self.check_newbest(px); }
         if hold { self.thrust(2); }
@@ -874,7 +928,7 @@ impl Game {
         self.render();
     }
 
-        fn resize_check(&mut self) {
+    fn resize_check(&mut self) {
         let cw = self.canvas.client_width() as f64;
         let ch = self.canvas.client_height() as f64;
         if cw <= 0.0 || ch <= 0.0 { return; }
@@ -934,22 +988,65 @@ impl Game {
     }
 
     fn draw_bg(&self, c: &Ctx, h: f64) {
-        fill(c, FIELD);
+        let th = &THEMES[self.theme];
+        fill(c, th.field);
         c.fill_rect(0.0, 0.0, VIEW_W, h);
-        fill(c, FIELD_DARK);
-        for s in &self.shapes {
-            let sx = (s.x - self.world_x * s.par).rem_euclid(1300.0) - 170.0;
-            if sx < -220.0 || sx > 1180.0 { continue; }
-            let r = (s.size * 0.5).round();
-            c.fill_rect((sx - r).round(), (s.yf * h - r).round(), r * 2.0, r * 2.0);
+        fill(c, th.field2);
+        match th.pattern {
+            0 => {
+                for s in &self.shapes {
+                    let sx = (s.x - self.world_x * s.par).rem_euclid(1300.0) - 170.0;
+                    if sx < -220.0 || sx > 1180.0 { continue; }
+                    let r = (s.size * 0.5).round();
+                    c.fill_rect((sx - r).round(), (s.yf * h - r).round(), r * 2.0, r * 2.0);
+                }
+            }
+            1 => {
+                let cell = 48.0;
+                let off = (self.world_x * 0.5).rem_euclid(cell * 2.0);
+                let cols = (VIEW_W / cell) as i32 + 3;
+                let rows = (h / cell) as i32 + 1;
+                for ry in 0..rows {
+                    for cx in -1..cols {
+                        if (ry + cx).rem_euclid(2) == 0 { continue; }
+                        c.fill_rect(cx as f64 * cell - off, ry as f64 * cell, cell, cell);
+                    }
+                }
+            }
+            _ => {
+                let rw = 56.0;
+                let rh = 48.0;
+                let off = (self.world_x * 0.5).rem_euclid(rw);
+                stroke(c, th.field2);
+                c.set_line_width(3.0);
+                let rows = (h / rh) as i32 + 2;
+                let cols = (VIEW_W / rw) as i32 + 2;
+                for ry in 0..rows {
+                    let yo = if ry % 2 == 0 { 0.0 } else { rw * 0.5 };
+                    for cx in -1..cols {
+                        let x = cx as f64 * rw - off + yo;
+                        let y = ry as f64 * rh;
+                        c.begin_path();
+                        c.move_to(x + rw * 0.25, y);
+                        c.line_to(x + rw * 0.75, y);
+                        c.line_to(x + rw, y + rh * 0.5);
+                        c.line_to(x + rw * 0.75, y + rh);
+                        c.line_to(x + rw * 0.25, y + rh);
+                        c.line_to(x, y + rh * 0.5);
+                        c.close_path();
+                        c.stroke();
+                    }
+                }
+            }
         }
     }
 
     fn draw_rails(&self, c: &Ctx, h: f64) {
-        fill(c, PURPLE);
+        let th = &THEMES[self.theme];
+        fill(c, th.rail);
         c.fill_rect(0.0, 0.0, VIEW_W, RAIL);
         c.fill_rect(0.0, h - RAIL, VIEW_W, RAIL);
-        fill(c, BLACK);
+        fill(c, th.rail2);
         let off = self.world_x.rem_euclid(32.0);
         let mut x = -off - 32.0;
         while x < VIEW_W + 32.0 {
@@ -967,15 +1064,16 @@ impl Game {
             c.fill();
             x += 32.0;
         }
-        fill(c, ACID);
+        fill(c, th.trim1);
         c.fill_rect(0.0, RAIL - 4.0, VIEW_W, 2.0);
         c.fill_rect(0.0, h - RAIL + 2.0, VIEW_W, 2.0);
-        fill(c, YELLOW);
+        fill(c, th.trim2);
         c.fill_rect(0.0, RAIL - 2.0, VIEW_W, 2.0);
         c.fill_rect(0.0, h - RAIL, VIEW_W, 2.0);
     }
 
     fn draw_gates(&self, c: &Ctx, h: f64) {
+        let th = &THEMES[self.theme];
         for g in &self.gates {
             let sx = (g.x - self.world_x).round();
             if sx + GATE_W < -20.0 || sx > VIEW_W + 20.0 { continue; }
@@ -983,16 +1081,31 @@ impl Game {
             let gb = (g.center * h + g.gap * 0.5).round();
             let top_h = (gt - RAIL).max(0.0);
             let bot_h = (h - RAIL - gb).max(0.0);
-            fill(c, BLACK);
+            fill(c, th.gate);
             c.fill_rect(sx, RAIL, GATE_W, top_h);
             c.fill_rect(sx, gb, GATE_W, bot_h);
-            stroke(c, PURPLE);
+            stroke(c, th.gate_edge);
             c.set_line_width(2.0);
             c.stroke_rect(sx + 1.0, RAIL, GATE_W - 2.0, top_h);
             c.stroke_rect(sx + 1.0, gb, GATE_W - 2.0, bot_h);
-            fill(c, if g.mini { YELLOW } else if g.gap < 130.0 { CYAN } else { ACID });
+            fill(c, if g.mini { th.lip_mini } else if g.gap < 130.0 { WHITE } else { th.lip });
             c.fill_rect(sx - 2.0, gt - 4.0, GATE_W + 4.0, 4.0);
             c.fill_rect(sx - 2.0, gb, GATE_W + 4.0, 4.0);
+        }
+    }
+
+    fn draw_shards(&self, c: &Ctx, h: f64) {
+        let th = &THEMES[self.theme];
+        for s in &self.shards {
+            if s.taken { continue; }
+            let sx = (s.x - self.world_x).round();
+            if sx < -30.0 || sx > VIEW_W + 30.0 { continue; }
+            let sy = (s.y * h).round();
+            let pulse = if (self.t * 4.0 + s.x) as i32 % 2 == 0 { 2.0 } else { 0.0 };
+            fill(c, th.shard);
+            c.fill_rect(sx - 8.0 - pulse, sy - 8.0 - pulse, 16.0 + pulse * 2.0, 16.0 + pulse * 2.0);
+            fill(c, WHITE);
+            c.fill_rect(sx - 3.0, sy - 3.0, 6.0, 6.0);
         }
     }
 
@@ -1000,7 +1113,7 @@ impl Game {
         for p in &self.portals {
             let sx = (p.x - self.world_x).round();
             if sx < -40.0 || sx > VIEW_W + 40.0 { continue; }
-            let col = if p.to_mini { YELLOW } else { CYAN };
+            let col = if p.to_mini { THEMES[self.theme].portal_mini } else { THEMES[self.theme].portal_grow };
             let blink = if (self.t * 6.0) as i32 % 2 == 0 { 1.0 } else { 0.55 };
             c.set_global_alpha(0.25);
             fill(c, col);
@@ -1017,20 +1130,6 @@ impl Game {
                 c.fill_rect(sx - 8.0, cy - 10.0, 16.0, 20.0);
             }
             c.set_global_alpha(1.0);
-        }
-    }
-
-    fn draw_shards(&self, c: &Ctx, h: f64) {
-        for s in &self.shards {
-            if s.taken { continue; }
-            let sx = (s.x - self.world_x).round();
-            if sx < -30.0 || sx > VIEW_W + 30.0 { continue; }
-            let sy = (s.y * h).round();
-            let pulse = if (self.t * 4.0 + s.x) as i32 % 2 == 0 { 2.0 } else { 0.0 };
-            fill(c, GREEN);
-            c.fill_rect(sx - 8.0 - pulse, sy - 8.0 - pulse, 16.0 + pulse * 2.0, 16.0 + pulse * 2.0);
-            fill(c, WHITE);
-            c.fill_rect(sx - 3.0, sy - 3.0, 6.0, 6.0);
         }
     }
 
@@ -1056,7 +1155,7 @@ impl Game {
             let base = if mini { 7.0 } else { 20.0 };
             c.set_line_width(base * w_mult);
             c.set_global_alpha(alpha);
-            stroke(c, if core { WHITE } else { PINK });
+            stroke(c, if core { THEMES[self.theme].trail_core } else { THEMES[self.theme].trail });
             c.stroke();
             start = end;
         }
@@ -1067,15 +1166,16 @@ impl Game {
         let px = PX;
         let py = (self.player_y * h).round();
         let r = (self.size_cur * 0.42).round();
+        let th = &THEMES[self.theme];
         fill(c, BLACK);
         c.begin_path();
         let _ = c.arc(px, py, r + 2.0, 0.0, 6.2832);
         c.fill();
-        fill(c, CYAN);
+        fill(c, th.icon);
         c.begin_path();
         let _ = c.arc(px, py, r, 0.0, 6.2832);
         c.fill();
-        fill(c, PINK);
+        fill(c, th.icon_face);
         c.fill_rect(px - r * 0.4, py - r * 0.4, r * 0.8, r * 0.8);
         fill(c, WHITE);
         c.fill_rect(px - r * 0.5, py - r * 0.6, 2.0, 2.0);
@@ -1150,14 +1250,14 @@ impl Game {
         let m = format!("x{:.2}", self.speed_cur / DIFFS[self.diff].base);
         fill(c, BLACK);
         let _ = c.fill_text(&m, self.snap(942.0) + 2.0 * u, self.snap(46.0) + 2.0 * u);
-        fill(c, if self.mini { YELLOW } else { WHITE });
+        fill(c, if self.mini { THEMES[self.theme].lip_mini } else { WHITE });
         let _ = c.fill_text(&m, self.snap(942.0), self.snap(46.0));
         if self.mini {
             c.set_text_align("center");
             c.set_text_baseline("middle");
             fill(c, BLACK);
             let _ = c.fill_text("MINI", self.snap(480.0) + 2.0 * u, self.snap(92.0) + 2.0 * u);
-            fill(c, YELLOW);
+            fill(c, THEMES[self.theme].lip_mini);
             let _ = c.fill_text("MINI", self.snap(480.0), self.snap(92.0));
         }
         let _ = h;
@@ -1240,6 +1340,10 @@ fn wire(game: &Rc<RefCell<Game>>) {
             gm.ptr_count += 1;
             gm.sync_input();
         });
+    }
+    for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
+        let g = game.clone();
+        click(id, move || { g.borrow_mut().set_theme(i); });
     }
 
     {
