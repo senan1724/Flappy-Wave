@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="theme-color" content="#05070f">
+    <title>Flappy Wave</title>
+    <link rel="icon"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b22'/%3E%3Cpolyline points='8,44 22,20 36,44 50,20 58,32' fill='none' stroke='%2325e2ff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg0: #03040c;
+            --bg1: #0a0f2e;
+            --bg2: #1a0b3c;
+            --cyan: #25e2ff;
+            --blue: #3f6dff;
+            --violet: #8a5cff;
+            --magenta: #ff3ddb;
+            --green: #8dff4a;
+            --amber: #ffb02e;
+            --red: #ff3355;
+            --ink: #eef4ff;
+            --muted: #93a5d8;
+            --line: rgba(120, 150, 255, .22);
+            --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            scrollbar-width: thin;
+            scrollbar-color: #3f6dff #0a0f2e
+        }
+
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #080d24
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #25e2ff, #8a5cff);
+            border-radius: 8px;
+            border: 2px solid #080d24
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #ff3ddb, #8a5cff)
+        }
+
+        ::selection {
+            background: var(--cyan);
+            color: #03121c
+        }
+
+        html,
+        body {
+            height: 100%
+        }
+
+        body {
+            overflow: hidden;
+            font-family: Rajdhani, sans-serif;
+            color: var(--ink);
+            background: linear-gradient(160deg, #05070f 0%, #0a0f2e 45%, #1c0b40 100%);
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image: var(--grain);
+            opacity: .06;
+            pointer-events: none;
+            z-index: 1
+        }
+
+        .aurora {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            pointer-events: none;
+            z-index: 0
+        }
+
+        .aurora.a {
+            width: 55vmax;
+            height: 55vmax;
+            left: -18vmax;
+            top: -20vmax;
+            background: radial-gradient(circle, rgba(37, 226, 255, .14), transparent 65%);
+            animation: drift 26s ease-in-out infinite alternate
+        }
+
+        .aurora.b {
+            width: 50vmax;
+            height: 50vmax;
+            right: -16vmax;
+            bottom: -18vmax;
+            background: radial-gradient(circle, rgba(255, 61, 219, .11), transparent 65%);
+            animation: drift 34s ease-in-out infinite alternate-reverse
+        }
+
+        @keyframes drift {
+            from {
+                transform: translate(0, 0) scale(1)
+            }
+
+            to {
+                transform: translate(6vmax, 4vmax) scale(1.15)
+            }
+        }
+
+        header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 62px;
+            z-index: 60;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 18px;
+            background: rgba(5, 8, 22, .72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--line);
+        }
+
+        header::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -1px;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--cyan) 30%, var(--magenta) 70%, transparent);
+            opacity: .5
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 11px
+        }
+
+        .brand svg {
+            width: 27px;
+            height: 27px;
+            flex: none
+        }
+
+        .brand h1 {
+            font: 800 18px Orbitron, sans-serif;
+            letter-spacing: 3px;
+            color: var(--ink);
+            white-space: nowrap
+        }
+
+        .brand h1 span {
+            background: linear-gradient(90deg, var(--cyan), var(--magenta));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: var(--cyan)
+        }
+
+        .hdr-right {
+            display: flex;
+            align-items: center;
+            gap: 10px
+        }
+
+        .chip {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 6px 14px;
+            font: 700 13px Rajdhani, sans-serif;
+            letter-spacing: 1.5px;
+            color: var(--ink);
+            background: rgba(15, 22, 52, .55)
+        }
+
+        .chip svg {
+            width: 14px;
+            height: 14px
+        }
+
+        .chip.diff {
+            color: var(--muted)
+        }
+
+        .chip.pulse {
+            animation: bestpulse 1.1s ease 3
+        }
+
+        @keyframes bestpulse {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 rgba(255, 176, 46, 0)
+            }
+
+            50% {
+                box-shadow: 0 0 22px rgba(255, 176, 46, .7);
+                border-color: var(--amber)
+            }
+        }
+
+        .icon {
+            width: 40px;
+            height: 40px;
+            flex: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            background: rgba(15, 22, 52, .55);
+            color: #bcd0ff;
+            cursor: pointer;
+            transition: all .18s;
+            touch-action: manipulation
+        }
+
+        .icon svg {
+            width: 19px;
+            height: 19px
+        }
+
+        .icon:hover {
+            border-color: var(--cyan);
+            color: #fff;
+            box-shadow: 0 0 18px rgba(37, 226, 255, .3);
+            transform: translateY(-1px)
+        }
+
+        .icon:active {
+            transform: scale(.94)
+        }
+
+        .icon.off {
+            opacity: .35;
+            pointer-events: none
+        }
+
+        .icon .ic-off,
+        .icon .ic-play {
+            display: none
+        }
+
+        .icon.muted .ic-on {
+            display: none
+        }
+
+        .icon.muted .ic-off {
+            display: block
+        }
+
+        .icon.paused .ic-pause {
+            display: none
+        }
+
+        .icon.paused .ic-play {
+            display: block
+        }
+
+        button:focus-visible {
+            outline: 2px solid var(--cyan);
+            outline-offset: 2px
+        }
+
+        main {
+            position: relative;
+            z-index: 2;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            padding-top: 62px
+        }
+
+        #arena {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            margin: 12px 16px;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            overflow: hidden;
+            touch-action: none;
+            cursor: crosshair;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 0 60px rgba(20, 30, 90, .25);
+            background: #060a1e;
+        }
+
+        #arena::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: var(--grain);
+            opacity: .05;
+            pointer-events: none;
+            z-index: 3
+        }
+
+        #game {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(ellipse at center, rgba(4, 7, 18, .35), rgba(3, 5, 14, .74));
+            transition: opacity .25s, visibility .25s;
+            padding: 14px;
+        }
+
+        .overlay.gone {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none
+        }
+
+        .panel {
+            background: linear-gradient(165deg, rgba(10, 16, 44, .93), rgba(24, 10, 56, .93));
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            padding: 30px 38px;
+            text-align: center;
+            max-width: min(94%, 560px);
+            max-height: 94%;
+            overflow: auto;
+            box-shadow: 0 30px 90px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(140, 170, 255, .15);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .overlay:not(.gone) .panel {
+            animation: panelIn .35s cubic-bezier(.2, .9, .3, 1.15) both
+        }
+
+        @keyframes panelIn {
+            from {
+                opacity: 0;
+                transform: translateY(16px) scale(.94)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .overlay:not(.gone) .panel>* {
+            animation: rise .5s cubic-bezier(.16, .84, .3, 1) both
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(1) {
+            animation-delay: .03s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(2) {
+            animation-delay: .07s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(3) {
+            animation-delay: .11s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(4) {
+            animation-delay: .15s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(5) {
+            animation-delay: .19s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(6) {
+            animation-delay: .23s
+        }
+
+        .overlay:not(.gone) .panel>*:nth-child(7) {
+            animation-delay: .27s
+        }
+
+        @keyframes rise {
+            from {
+                opacity: 0;
+                transform: translateY(12px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .menu-zig {
+            width: 210px;
+            max-width: 80%;
+            height: 24px;
+            display: block;
+            margin: 0 auto 6px
+        }
+
+        .menu-zig polyline {
+            stroke-dasharray: 7 9;
+            animation: dashmove 1.1s linear infinite
+        }
+
+        @keyframes dashmove {
+            to {
+                stroke-dashoffset: -32
+            }
+        }
+
+        .menu-title h2 {
+            font: 900 34px Orbitron, sans-serif;
+            letter-spacing: 4px;
+            margin-bottom: 6px
+        }
+
+        .menu-title h2 span {
+            background: linear-gradient(90deg, var(--cyan), var(--violet), var(--magenta));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: var(--cyan)
+        }
+
+        .tag {
+            font: 600 14px Rajdhani, sans-serif;
+            color: var(--muted);
+            letter-spacing: .5px;
+            margin-bottom: 18px
+        }
+
+        .mech {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 18px;
+            flex-wrap: wrap
+        }
+
+        .mech-card {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            background: rgba(10, 16, 40, .5);
+            min-width: 150px
+        }
+
+        .mech-card svg {
+            width: 96px;
+            height: 40px
+        }
+
+        .mech-card b {
+            font: 700 13px Orbitron, sans-serif;
+            letter-spacing: 2px;
+            color: var(--cyan)
+        }
+
+        .mech-card span {
+            font: 600 11px Rajdhani, sans-serif;
+            color: var(--muted);
+            letter-spacing: .5px
+        }
+
+        .mech-card.mini {
+            border-color: rgba(255, 61, 219, .35)
+        }
+
+        .mech-card.mini b {
+            color: var(--magenta)
+        }
+
+        .diff-row {
+            display: inline-flex;
+            gap: 4px;
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            padding: 4px;
+            background: rgba(8, 12, 32, .6);
+            margin-bottom: 18px
+        }
+
+        .diff-row button {
+            border: none;
+            background: transparent;
+            color: var(--muted);
+            font: 700 13px Rajdhani, sans-serif;
+            letter-spacing: 2px;
+            padding: 8px 18px;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: all .18s;
+            touch-action: manipulation
+        }
+
+        .diff-row button:hover {
+            color: #fff
+        }
+
+        .diff-row button.active {
+            background: linear-gradient(135deg, var(--cyan), var(--blue));
+            color: #03121c;
+            box-shadow: 0 4px 18px rgba(37, 226, 255, .35)
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            font: 700 15px Rajdhani, sans-serif;
+            letter-spacing: 2.5px;
+            padding: 12px 26px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: rgba(20, 30, 70, .5);
+            color: var(--ink);
+            cursor: pointer;
+            transition: all .18s;
+            touch-action: manipulation
+        }
+
+        .btn svg {
+            width: 15px;
+            height: 15px
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            border-color: var(--cyan);
+            box-shadow: 0 6px 24px rgba(37, 226, 255, .25);
+            color: #fff
+        }
+
+        .btn:active {
+            transform: translateY(0) scale(.97)
+        }
+
+        .btn.primary {
+            background: linear-gradient(135deg, var(--cyan), var(--blue));
+            color: #03121c;
+            border: none;
+            box-shadow: 0 8px 30px rgba(37, 226, 255, .35)
+        }
+
+        .btn.primary:hover {
+            box-shadow: 0 10px 40px rgba(37, 226, 255, .55);
+            filter: brightness(1.08);
+            color: #03121c
+        }
+
+        .btn.big {
+            font-size: 18px;
+            padding: 15px 46px;
+            border-radius: 14px
+        }
+
+        .menu-stats {
+            display: flex;
+            gap: 28px;
+            justify-content: center;
+            margin-top: 18px;
+            font: 600 13px Rajdhani, sans-serif;
+            letter-spacing: 2px;
+            color: var(--muted)
+        }
+
+        .menu-stats b {
+            color: var(--cyan);
+            font: 700 16px Orbitron, sans-serif;
+            margin-left: 6px
+        }
+
+        .hint {
+            margin-top: 14px;
+            font: 600 12px Rajdhani, sans-serif;
+            color: var(--muted);
+            letter-spacing: .5px
+        }
+
+        kbd {
+            border: 1px solid var(--line);
+            border-bottom-width: 2px;
+            border-radius: 6px;
+            padding: 1px 7px;
+            font: 600 11px Rajdhani, sans-serif;
+            background: #101736;
+            color: #cfe0ff
+        }
+
+        .crash {
+            font: 800 26px Orbitron, sans-serif;
+            letter-spacing: 4px;
+            color: #ff5570;
+            text-shadow: 0 0 24px rgba(255, 51, 85, .5);
+            margin-bottom: 10px;
+            animation: flicker 2.4s ease infinite
+        }
+
+        @keyframes flicker {
+
+            0%,
+            92%,
+            96%,
+            100% {
+                opacity: 1
+            }
+
+            94% {
+                opacity: .55
+            }
+        }
+
+        .newbest {
+            display: inline-block;
+            font: 800 13px Orbitron, sans-serif;
+            letter-spacing: 2px;
+            color: #241300;
+            background: linear-gradient(90deg, var(--amber), #ffd76a);
+            border-radius: 999px;
+            padding: 6px 18px;
+            margin-bottom: 10px;
+            box-shadow: 0 0 26px rgba(255, 176, 46, .5);
+            animation: bestpulse 1.2s ease infinite
+        }
+
+        .hidden {
+            display: none !important
+        }
+
+        .d-score {
+            font: 900 64px Orbitron, sans-serif;
+            line-height: 1.1;
+            background: linear-gradient(90deg, var(--cyan), var(--violet), var(--magenta));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            color: var(--cyan)
+        }
+
+        .d-label {
+            font: 700 12px Rajdhani, sans-serif;
+            letter-spacing: 4px;
+            color: var(--muted);
+            margin-bottom: 16px
+        }
+
+        .d-grid {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 20px
+        }
+
+        .d-grid>div {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 10px 18px;
+            background: rgba(10, 16, 40, .5);
+            min-width: 92px
+        }
+
+        .d-grid b {
+            display: block;
+            font: 700 22px Orbitron, sans-serif;
+            color: var(--ink)
+        }
+
+        .d-grid span {
+            font: 700 10px Rajdhani, sans-serif;
+            letter-spacing: 2.5px;
+            color: var(--muted)
+        }
+
+        .row {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap
+        }
+
+        .pause-title {
+            font: 800 26px Orbitron, sans-serif;
+            letter-spacing: 5px;
+            color: var(--cyan);
+            text-shadow: 0 0 24px rgba(37, 226, 255, .4);
+            margin-bottom: 20px
+        }
+
+        footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px 22px;
+            padding: 7px 16px 10px;
+            font: 600 12px Rajdhani, sans-serif;
+            letter-spacing: 1px;
+            color: var(--muted)
+        }
+
+        .leg {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex: none
+        }
+
+        .dot.cyan {
+            background: var(--cyan);
+            box-shadow: 0 0 8px var(--cyan)
+        }
+
+        .dot.blue {
+            background: var(--blue);
+            box-shadow: 0 0 8px var(--blue)
+        }
+
+        .dot.magenta {
+            background: var(--magenta);
+            box-shadow: 0 0 8px var(--magenta)
+        }
+
+        .dot.green {
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green)
+        }
+
+        #boot {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: var(--bg0);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            transition: opacity .5s, visibility .5s
+        }
+
+        #boot.done {
+            opacity: 0;
+            visibility: hidden
+        }
+
+        .boot-zig {
+            width: 180px;
+            height: 44px
+        }
+
+        .boot-zig polyline {
+            stroke-dasharray: 260;
+            stroke-dashoffset: 260;
+            animation: bootdraw 1.15s ease-in-out infinite alternate
+        }
+
+        @keyframes bootdraw {
+            to {
+                stroke-dashoffset: 0
+            }
+        }
+
+        #boot-msg {
+            font: 600 14px Rajdhani, sans-serif;
+            letter-spacing: 2px;
+            color: var(--muted);
+            max-width: 520px;
+            text-align: center;
+            padding: 0 20px;
+            line-height: 1.7
+        }
+
+        #boot.error .boot-zig polyline {
+            stroke: var(--red);
+            animation: none;
+            stroke-dashoffset: 0
+        }
+
+        #boot.error #boot-msg {
+            color: #ff8fa3;
+            letter-spacing: .5px
+        }
+
+        #boot-msg code {
+            background: #101736;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            padding: 2px 8px;
+            color: var(--cyan);
+            font-size: 12px
+        }
+
+        noscript {
+            position: fixed;
+            inset: 0;
+            z-index: 300;
+            background: var(--bg0);
+            color: var(--ink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font: 600 16px Rajdhani, sans-serif
+        }
+
+        @media (max-width:680px) {
+            .brand h1 {
+                font-size: 14px;
+                letter-spacing: 2px
+            }
+
+            .chip.diff {
+                display: none
+            }
+
+            .chip {
+                padding: 5px 11px;
+                font-size: 12px
+            }
+
+            .icon {
+                width: 36px;
+                height: 36px
+            }
+
+            #arena {
+                margin: 8px
+            }
+
+            .panel {
+                padding: 22px 20px
+            }
+
+            .menu-title h2 {
+                font-size: 26px
+            }
+
+            .d-score {
+                font-size: 52px
+            }
+
+            footer .keys {
+                display: none
+            }
+
+            footer {
+                gap: 6px 14px;
+                font-size: 11px
+            }
+        }
+
+        @media (max-height:600px) {
+            .mech {
+                display: none
+            }
+
+            .panel {
+                padding: 18px 24px
+            }
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+
+            .aurora,
+            .menu-zig polyline,
+            .crash,
+            .newbest,
+            .chip.pulse {
+                animation: none
+            }
+        }
+
+        /* ===== PIXEL RESTYLE ===== */
+        body {
+            background: #12081f;
+            font-family: 'VT323', monospace;
+            font-size: 18px
+        }
+
+        .aurora,
+        body::after,
+        #arena::after,
+        header::after {
+            display: none
+        }
+
+        header {
+            background: #0d0d14;
+            border-bottom: 3px solid #7a1fd0;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none
+        }
+
+        .brand svg polyline {
+            stroke: #ff2fd6
+        }
+
+        .brand h1 {
+            font: 400 13px 'Press Start 2P', monospace;
+            letter-spacing: 1px
+        }
+
+        .brand h1 span {
+            background: none;
+            -webkit-text-fill-color: #ff2fd6;
+            color: #ff2fd6
+        }
+
+        .chip {
+            font: 400 17px 'VT323', monospace;
+            letter-spacing: 1px;
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #16092b;
+            box-shadow: 3px 3px 0 #000
+        }
+
+        .chip.pulse {
+            animation: none;
+            border-color: #ffe600;
+            box-shadow: 3px 3px 0 #000, 0 0 14px rgba(255, 230, 0, .6)
+        }
+
+        .icon {
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #16092b;
+            color: #fff;
+            box-shadow: 3px 3px 0 #000
+        }
+
+        .icon:hover {
+            border-color: #ff2fd6;
+            box-shadow: 4px 4px 0 #000;
+            transform: translate(-1px, -1px)
+        }
+
+        .icon:active {
+            transform: translate(2px, 2px);
+            box-shadow: 0 0 0 #000
+        }
+
+        #arena {
+            border: 3px solid #7a1fd0;
+            border-radius: 0;
+            background: #e01226;
+            box-shadow: 8px 8px 0 rgba(0, 0, 0, .55)
+        }
+
+        #game {
+            image-rendering: crisp-edges;
+            image-rendering: pixelated
+        }
+
+        .overlay {
+            background: rgba(10, 4, 20, .72)
+        }
+
+        .panel {
+            background: #16092b;
+            border: 3px solid #fff;
+            border-radius: 0;
+            box-shadow: 8px 8px 0 #000;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none
+        }
+
+        .menu-zig polyline {
+            stroke: #ff2fd6
+        }
+
+        .menu-title h2 {
+            font: 400 20px 'Press Start 2P', monospace;
+            letter-spacing: 2px
+        }
+
+        .menu-title h2 span {
+            background: none;
+            -webkit-text-fill-color: #ff2fd6;
+            color: #ff2fd6
+        }
+
+        .tag {
+            font: 400 18px 'VT323', monospace;
+            color: #b9a8e8
+        }
+
+        .mech-card {
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #0d0d14
+        }
+
+        .mech-card svg polyline {
+            stroke: #ff2fd6
+        }
+
+        .mech-card b {
+            font: 400 10px 'Press Start 2P', monospace;
+            color: #ff2fd6
+        }
+
+        .mech-card span {
+            font: 400 15px 'VT323', monospace
+        }
+
+        .mech-card.mini {
+            border-color: #ffe600
+        }
+
+        .mech-card.mini b {
+            color: #ffe600
+        }
+
+        .diff-row {
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #0d0d14
+        }
+
+        .diff-row button {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            border-radius: 0;
+            padding: 10px 14px
+        }
+
+        .diff-row button.active {
+            background: #ff2fd6;
+            color: #0d0d14;
+            box-shadow: none
+        }
+
+        .btn {
+            font: 400 11px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #2a1650;
+            color: #fff;
+            box-shadow: 4px 4px 0 #000
+        }
+
+        .btn:hover {
+            transform: translate(-2px, -2px);
+            box-shadow: 6px 6px 0 #000;
+            border-color: #7a1fd0;
+            color: #fff
+        }
+
+        .btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 0 0 0 #000
+        }
+
+        .btn.primary {
+            background: #aaff00;
+            color: #0d0d14;
+            border: 2px solid #0d0d14;
+            box-shadow: 4px 4px 0 #000
+        }
+
+        .btn.primary:hover {
+            background: #aaff00;
+            color: #0d0d14;
+            filter: none;
+            box-shadow: 6px 6px 0 #000
+        }
+
+        .btn.big {
+            font-size: 14px;
+            padding: 18px 34px
+        }
+
+        .menu-stats {
+            font: 400 18px 'VT323', monospace;
+            letter-spacing: 1px
+        }
+
+        .menu-stats b {
+            font: 400 13px 'Press Start 2P', monospace;
+            color: #aaff00
+        }
+
+        .hint {
+            font: 400 16px 'VT323', monospace
+        }
+
+        kbd {
+            font: 400 15px 'VT323', monospace;
+            border-radius: 0;
+            border: 2px solid #7a1fd0;
+            border-bottom-width: 3px;
+            background: #0d0d14
+        }
+
+        .crash {
+            font: 400 16px 'Press Start 2P', monospace;
+            letter-spacing: 2px;
+            text-shadow: 3px 3px 0 #000;
+            animation: none
+        }
+
+        .newbest {
+            font: 400 10px 'Press Start 2P', monospace;
+            border-radius: 0;
+            background: #ffe600;
+            color: #0d0d14;
+            box-shadow: 3px 3px 0 #000;
+            animation: none
+        }
+
+        .d-score {
+            font: 400 40px 'Press Start 2P', monospace;
+            background: none;
+            -webkit-text-fill-color: #fff;
+            color: #fff;
+            text-shadow: 4px 4px 0 #000
+        }
+
+        .d-label {
+            font: 400 16px 'VT323', monospace;
+            letter-spacing: 3px
+        }
+
+        .d-grid>div {
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #0d0d14
+        }
+
+        .d-grid b {
+            font: 400 15px 'Press Start 2P', monospace
+        }
+
+        .d-grid span {
+            font: 400 14px 'VT323', monospace;
+            letter-spacing: 2px
+        }
+
+        .pause-title {
+            font: 400 16px 'Press Start 2P', monospace;
+            text-shadow: 3px 3px 0 #000
+        }
+
+        footer {
+            font: 400 16px 'VT323', monospace;
+            letter-spacing: 1px
+        }
+
+        .dot {
+            border-radius: 0
+        }
+
+        .dot.magenta {
+            background: #ffe600;
+            box-shadow: 0 0 8px #ffe600
+        }
+
+        #boot {
+            background: #12081f
+        }
+
+        .boot-zig polyline {
+            stroke: #ff2fd6
+        }
+
+        #boot-msg {
+            font: 400 18px 'VT323', monospace;
+            letter-spacing: 1px
+        }
+
+        * {
+            scrollbar-color: #ff2fd6 #0d0d14
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0d0d14
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #ff2fd6;
+            border: 2px solid #0d0d14;
+            border-radius: 0
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ffe600
+        }
+
+        ::selection {
+            background: #ff2fd6;
+            color: #0d0d14
+        }
+
+        button:focus-visible {
+            outline: 2px solid #ffe600;
+            outline-offset: 2px
+        }
+
+        @media (max-width:680px) {
+            .brand h1 {
+                font-size: 10px
+            }
+
+            .menu-title h2 {
+                font-size: 14px
+            }
+
+            .d-score {
+                font-size: 28px
+            }
+
+            .btn.big {
+                font-size: 12px;
+                padding: 14px 24px
+            }
+
+            .chip {
+                font-size: 15px
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="aurora a"></div>
+    <div class="aurora b"></div>
+
+    <header>
+        <div class="brand">
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+                <defs>
+                    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stop-color="#25e2ff" />
+                        <stop offset="1" stop-color="#ff3ddb" />
+                    </linearGradient>
+                </defs>
+                <polyline points="2,22 9,7 16,22 23,7 26,14" fill="none" stroke="url(#lg)" stroke-width="3.2"
+                    stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <h1>FLAPPY<span>WAVE</span></h1>
+        </div>
+        <div class="hdr-right">
+            <div class="chip best" id="hdr-best-chip" title="Best score">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z" fill="#ffb02e" />
+                </svg>
+                <span id="hdr-best">0</span>
+            </div>
+            <div class="chip diff" id="hdr-diff">CLASSIC</div>
+            <button id="btn-mute" class="icon" aria-label="Mute sound" aria-pressed="false" title="Mute (M)">
+                <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor" stroke="none" />
+                    <path d="M16 8.5a5 5 0 0 1 0 7" />
+                    <path d="M18.5 6a9 9 0 0 1 0 12" />
+                </svg>
+                <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor" stroke="none" />
+                    <line x1="16" y1="9" x2="22" y2="15" />
+                    <line x1="22" y1="9" x2="16" y2="15" />
+                </svg>
+            </button>
+            <button id="btn-pause" class="icon off" aria-label="Pause game" title="Pause (P)">
+                <svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="5" width="4" height="14" rx="1" />
+                    <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+                <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="8,5 19,12 8,19" />
+                </svg>
+            </button>
+            <button id="btn-restart" class="icon" aria-label="Restart run" title="Restart (R)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <polyline points="1 4 1 10 7 10" />
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <div id="arena">
+            <canvas id="game" role="application"
+                aria-label="Flappy Wave game arena — hold to climb, release to dive"></canvas>
+
+            <div class="overlay" id="menu" role="dialog" aria-label="Main menu">
+                <div class="panel menu-panel">
+                    <div class="menu-title">
+                        <svg class="menu-zig" viewBox="0 0 240 24" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="mg" x1="0" y1="0" x2="1" y2="0">
+                                    <stop offset="0" stop-color="#25e2ff" />
+                                    <stop offset=".5" stop-color="#8a5cff" />
+                                    <stop offset="1" stop-color="#ff3ddb" />
+                                </linearGradient>
+                            </defs>
+                            <polyline
+                                points="2,20 22,4 42,20 62,4 82,20 102,4 122,20 142,4 162,20 182,4 202,20 222,4 238,17"
+                                fill="none" stroke="url(#mg)" stroke-width="3" stroke-linecap="round"
+                                stroke-linejoin="round" />
+                        </svg>
+                        <h2>FLAPPY <span>WAVE</span></h2>
+                    </div>
+                    <div class="diff-row" role="group" aria-label="Difficulty">
+                        <button id="diff-chill">CHILL</button>
+                        <button id="diff-classic" class="active">CLASSIC</button>
+                        <button id="diff-turbo">TURBO</button>
+                    </div>
+                    <div>
+                        <button id="btn-launch" class="btn primary big">
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <polygon points="7,4 20,12 7,20" />
+                            </svg>
+                            LAUNCH
+                        </button>
+                    </div>
+                    <div class="menu-stats">
+                        <span>BEST<b id="m-best">0</b></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overlay gone" id="death" role="dialog" aria-label="Run results">
+                <div class="panel">
+                    <h2 class="crash">WAVE CRASHED</h2>
+                    <div><span id="d-newbest" class="newbest hidden">★ NEW BEST ★</span></div>
+                    <div class="d-score" id="d-score">0</div>
+                    <div class="d-label">SCORE</div>
+                    <div class="d-grid">
+                        <div><b id="d-best">0</b><span>BEST</span></div>
+                        <div><b id="d-shards">0</b><span>SHARDS</span></div>
+                    </div>
+                    <div class="row">
+                        <button id="btn-retry" class="btn primary">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="1 4 1 10 7 10" />
+                                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                            </svg>
+                            RETRY
+                        </button>
+                        <button id="btn-menu" class="btn">MENU</button>
+                    </div>
+                    <p class="hint">or hold anywhere · <kbd>R</kbd> restarts instantly</p>
+                </div>
+            </div>
+
+            <div class="overlay gone" id="pause" role="dialog" aria-label="Paused">
+                <div class="panel">
+                    <h2 class="pause-title">PAUSED</h2>
+                    <div class="row">
+                        <button id="btn-resume" class="btn primary">RESUME</button>
+                        <button id="btn-prestart" class="btn">RESTART</button>
+                        <button id="btn-pmenu" class="btn">MENU</button>
+                    </div>
+                    <p class="hint"><kbd>P</kbd> or <kbd>ESC</kbd> to resume</p>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <span class="leg"><i class="dot cyan"></i>HOLD — climb 45°</span>
+            <span class="leg"><i class="dot blue"></i>RELEASE — dive 45°</span>
+            <span class="leg"><i class="dot magenta"></i>MINI — 22.5°, faster</span>
+            <span class="leg"><i class="dot green"></i>SHARD — +2</span>
+            <span class="leg keys"><kbd>P</kbd> pause&nbsp; <kbd>M</kbd> mute&nbsp; <kbd>R</kbd> retry</span>
+        </footer>
+    </main>
+
+    <div id="boot">
+        <svg class="boot-zig" viewBox="0 0 180 44" aria-hidden="true">
+            <polyline points="6,36 34,8 62,36 90,8 118,36 146,8 174,36" fill="none" stroke="#25e2ff" stroke-width="5"
+                stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div id="boot-msg">loading wave…</div>
+    </div>
+    <noscript>Flappy Wave needs JavaScript (Rust compiled to WebAssembly).</noscript>
+
+    <script type="module">
+        import init from './pkg/flappy_wave.js';
+        const boot = document.getElementById('boot');
+        init().then(() => {
+            boot.classList.add('done');
+        }).catch(err => {
+            console.error(err);
+            boot.classList.add('error');
+            document.getElementById('boot-msg').innerHTML =
+                'Couldnt load the WebAssembly build. Build it first:<br>' +
+                '<code>wasm-pack build --target web --release</code><br>' +
+                'then serve this folder (e.g. <code>python3 -m http.server 8080</code>) ' +
+                'and open <code>http://localhost:8080</code>.';
+        });
+    </script>
+</body>
+
+</html>

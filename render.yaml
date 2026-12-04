@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: flappy-wave
+    runtime: static
+    buildCommand: echo "serving prebuilt pkg"
+    staticPublishPath: .

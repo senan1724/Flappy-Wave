@@ -1,0 +1,1265 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, KeyboardEvent};
+
+// ---------------------------------------------------------------------------
+// Audio: tiny WebAudio synth embedded as a wasm-bindgen snippet.
+// All game logic and rendering is Rust; this is just the sound engine.
+// ---------------------------------------------------------------------------
+#[wasm_bindgen(inline_js = r#"
+let AC=null,master,musicBus,sfxBus,lp,hatHP,noiseBuf;
+let muted=false,playing=false,timer=null,nextT=0,step=0,inten=0;
+const SPB=60/132/4;
+const BASS=[33,29,36,31];
+const CH=[[57,60,64,72],[53,57,60,69],[60,64,67,72],[55,59,62,71]];
+const PAT=[0,1,2,3,2,1,0,1,2,3,2,1,0,2,1,3];
+function m2f(m){return 440*Math.pow(2,(m-69)/12);}
+function env(g,t,peak,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);}
+function tone(dest,type,f0,f1,t,dur,peak){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t+dur);env(g,t,peak,dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur+0.05);}
+function noise(dest,t,dur,peak,type,freq){const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;const f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;const g=AC.createGain();env(g,t,peak,dur);s.connect(f);f.connect(g);g.connect(dest);s.start(t);s.stop(t+dur+0.05);}
+export function audio_unlock(){
+  if(AC){if(AC.state==='suspended')AC.resume();return;}
+  try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){return;}
+  const comp=AC.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=6;comp.connect(AC.destination);
+  master=AC.createGain();master.gain.value=muted?0:0.9;master.connect(comp);
+  lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=700;lp.Q.value=0.7;lp.connect(master);
+  musicBus=AC.createGain();musicBus.gain.value=0.6;musicBus.connect(lp);
+  sfxBus=AC.createGain();sfxBus.gain.value=0.9;sfxBus.connect(master);
+  hatHP=AC.createBiquadFilter();hatHP.type='highpass';hatHP.frequency.value=6500;hatHP.connect(musicBus);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+  const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+function playStep(s,t){
+  const bar=(s>>4)&3,st=s&15;
+  if(st%4===0){tone(musicBus,'sine',150,42,t,0.14,0.55);
+    musicBus.gain.setValueAtTime(0.28,t);musicBus.gain.setTargetAtTime(0.6,t+0.02,0.09);}
+  if(st%2===1)noise(hatHP,t,0.035,0.05+0.06*inten,'highpass',7000);
+  if(st%8===0||st%8===5){const f=m2f(BASS[bar]);tone(musicBus,'square',f,f,t,0.24,0.15);tone(musicBus,'sine',f,f,t,0.26,0.22);}
+  const n=CH[bar][PAT[st]]+(s%32>=16?12:0);
+  tone(musicBus,'sawtooth',m2f(n),m2f(n),t,0.15,0.045+0.075*inten);
+}
+function sched(){if(!AC||!playing)return;while(nextT<AC.currentTime+0.24){playStep(step,nextT);step++;nextT+=SPB;}}
+export function audio_music(on){playing=on;if(!AC)return;
+  if(on){if(!timer){nextT=AC.currentTime+0.06;step=0;timer=setInterval(sched,80);}}
+  else{clearInterval(timer);timer=null;}}
+export function audio_set_muted(m){muted=m;if(AC)master.gain.setTargetAtTime(m?0:0.9,AC.currentTime,0.02);}
+export function audio_intensity(v){inten=Math.max(0,Math.min(1,v));if(AC)lp.frequency.setTargetAtTime(600+5200*inten,AC.currentTime,0.35);}
+export function audio_sfx(name){if(!AC)return;const t=AC.currentTime;
+  switch(name){
+    case 'pass':tone(sfxBus,'square',760,1050,t,0.07,0.10);break;
+    case 'shard':tone(sfxBus,'sine',1318.5,1318.5,t,0.22,0.13);tone(sfxBus,'sine',1760,1760,t+0.06,0.28,0.12);break;
+    case 'mini':tone(sfxBus,'sawtooth',240,980,t,0.2,0.14);tone(sfxBus,'sine',480,1960,t,0.2,0.07);break;
+    case 'grow':tone(sfxBus,'sawtooth',980,240,t,0.2,0.14);break;
+    case 'death':noise(sfxBus,t,0.45,0.5,'lowpass',1400);tone(sfxBus,'sine',220,38,t,0.4,0.45);
+      if(playing){musicBus.gain.cancelScheduledValues(t);musicBus.gain.setValueAtTime(0.12,t);musicBus.gain.setTargetAtTime(0.6,t+0.25,0.5);}break;
+    case 'best':[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(sfxBus,'triangle',f,f,t+i*0.09,0.3,0.16));break;
+    case 'start':noise(sfxBus,t,0.28,0.16,'highpass',900);tone(sfxBus,'sawtooth',160,330,t,0.25,0.1);break;
+    case 'click':tone(sfxBus,'square',330,330,t,0.045,0.07);break;
+  }}
+"#)]
+extern "C" {
+    fn audio_unlock();
+    fn audio_music(on: bool);
+    fn audio_set_muted(m: bool);
+    fn audio_intensity(v: f64);
+    fn audio_sfx(name: &str);
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+type Ctx = CanvasRenderingContext2d;
+const VIEW_W: f64 = 960.0;
+const PX: f64 = 288.0; // player screen x in world units
+const RAIL: f64 = 16.0;
+const GATE_W: f64 = 72.0;
+const SIZE_N: f64 = 30.0;
+const SIZE_M: f64 = 18.0;
+const HB_N: f64 = 7.0;
+const HB_M: f64 = 4.5;
+const TAN_M: f64 = 2.41421356237; // cot(22.5°) → bearing 22.5° up / 157.5° down from north
+const MINI_MULT: f64 = 1.18;
+
+const CYAN: &str = "#25e2ff";
+const VIOLET: &str = "#8a5cff";
+const MAGENTA: &str = "#ff3ddb";
+const GREEN: &str = "#8dff4a";
+const AMBER: &str = "#ffb02e";
+const RED: &str = "#ff3355";
+const INK: &str = "#eef4ff";
+const FIELD: &str = "#e01226";
+const FIELD_DARK: &str = "#c00e20";
+const PURPLE: &str = "#7a1fd0";
+const BLACK: &str = "#0d0d14";
+const ACID: &str = "#aaff00";
+const YELLOW: &str = "#ffe600";
+const PINK: &str = "#ff2fd6";
+const WHITE: &str = "#ffffff";
+const CONFETTI: [&str; 6] = [CYAN, MAGENTA, GREEN, AMBER, VIOLET, INK];
+
+struct Diff {
+    name: &'static str,
+    base: f64,
+    gap: f64,
+    ramp: f64,
+    cap: f64,
+    sp: f64,
+}
+const DIFFS: [Diff; 3] = [
+    Diff { name: "CHILL",   base: 250.0, gap: 218.0, ramp: 4.0, cap: 150.0, sp: 352.0 },
+    Diff { name: "CLASSIC", base: 295.0, gap: 196.0, ramp: 5.0, cap: 185.0, sp: 332.0 },
+    Diff { name: "TURBO",   base: 345.0, gap: 180.0, ramp: 6.0, cap: 205.0, sp: 316.0 },
+];
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+struct Rng(u64);
+impl Rng {
+    fn new() -> Self {
+        Rng((js_sys::Date::now() as u64) ^ 0x9E37_79B9_7F4A_7C15 | 1)
+    }
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn f(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.f()
+    }
+    fn chance(&mut self, p: f64) -> bool {
+        self.f() < p
+    }
+}
+
+fn fill(c: &Ctx, s: &str) {
+    c.set_fill_style(&JsValue::from_str(s));
+}
+fn stroke(c: &Ctx, s: &str) {
+    c.set_stroke_style(&JsValue::from_str(s));
+}
+fn rr(c: &Ctx, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    c.begin_path();
+    c.move_to(x + r, y);
+    c.line_to(x + w - r, y);
+    let _ = c.quadratic_curve_to(x + w, y, x + w, y + r);
+    c.line_to(x + w, y + h - r);
+    let _ = c.quadratic_curve_to(x + w, y + h, x + w - r, y + h);
+    c.line_to(x + r, y + h);
+    let _ = c.quadratic_curve_to(x, y + h, x, y + h - r);
+    c.line_to(x, y + r);
+    let _ = c.quadratic_curve_to(x, y, x + r, y);
+    c.close_path();
+}
+fn doc() -> web_sys::Document {
+    web_sys::window().unwrap().document().unwrap()
+}
+fn el(id: &str) -> web_sys::Element {
+    doc().get_element_by_id(id)
+        .unwrap_or_else(|| panic!("missing element #{}", id))
+}
+fn txt(id: &str, s: &str) {
+    el(id).set_text_content(Some(s));
+}
+fn show(id: &str, on: bool) {
+    let cl = el(id).class_list();
+    let _ = cl.toggle_with_force("gone", !on);
+}
+fn ls_get(k: &str) -> Option<String> {
+    web_sys::window()?
+        .local_storage()
+        .ok()??
+        .get_item(k)
+        .ok()?
+}
+fn ls_set(k: &str, v: &str) {
+    if let Ok(Some(s)) = web_sys::window().unwrap().local_storage() {
+        let _ = s.set_item(k, v);
+    }
+}
+fn click(id: &str, f: impl FnMut() + 'static) {
+    let e = el(id);
+    let cb: Closure<dyn FnMut()> = Closure::new(f);
+    let _ = e.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
+    cb.forget();
+}
+macro_rules! listen {
+    ($target:expr, $name:expr, $ty:ty, $body:expr) => {{
+        let cb: Closure<dyn FnMut($ty)> = Closure::new($body);
+        let _ = $target.add_event_listener_with_callback($name, cb.as_ref().unchecked_ref());
+        cb.forget();
+    }};
+}
+
+// ---------------------------------------------------------------------------
+// Entities
+// ---------------------------------------------------------------------------
+struct Gate { x: f64, center: f64, gap: f64, passed: bool, mini: bool, hue: usize }
+struct Portal { x: f64, to_mini: bool, done: bool }
+struct Shard { x: f64, y: f64, taken: bool }
+struct Particle {
+    x: f64, y: f64, vx: f64, vy: f64,
+    life: f64, max: f64, size: f64,
+    col: &'static str, kind: u8, rot: f64, vr: f64,
+}
+struct Popup { x: f64, yf: f64, text: String, col: &'static str, t: f64, dur: f64, size: f64 }
+struct BgShape { x: f64, yf: f64, size: f64, par: f64 }
+#[derive(Clone, Copy, PartialEq)]
+enum State { Menu, Playing, Paused, Dead }
+
+// ---------------------------------------------------------------------------
+// Game
+// ---------------------------------------------------------------------------
+struct Game {
+    canvas: HtmlCanvasElement,
+    ctx: Ctx,
+    cw: f64, ch: f64,
+    scale: f64, h: f64,
+    rng: Rng,
+    state: State,
+    diff: usize,
+    muted: bool,
+    bests: [u32; 3],
+    t: f64,
+    last_ts: f64,
+    world_x: f64,
+    speed_cur: f64,
+    player_y: f64,
+    hold: bool,
+    auto_up: bool,
+    ptr_count: i32,
+    key_hold: bool,
+    mini: bool,
+    size_cur: f64,
+    mini_left: u8,
+    normal_since: u32,
+    spawned: u32,
+    next_spawn_x: f64,
+    last_center: f64,
+    score: u32,
+    gates_passed: u32,
+    shards_got: u32,
+    score_pulse: f64,
+    nb_flag: bool,
+    last_nb: bool,
+    dead_t: f64,
+    dead_shown: bool,
+    shake: f64,
+    flash: f64,
+    flash_col: &'static str,
+    trail: Vec<(f64, f64, bool)>,
+    gates: Vec<Gate>,
+    portals: Vec<Portal>,
+    shards: Vec<Shard>,
+    particles: Vec<Particle>,
+    popups: Vec<Popup>,
+    shapes: Vec<BgShape>,
+}
+
+impl Game {
+    fn new() -> Self {
+        let canvas = el("game").dyn_into::<HtmlCanvasElement>().unwrap();
+        let ctx = canvas
+            .get_context("2d").unwrap().unwrap()
+            .dyn_into::<Ctx>().unwrap();
+        let mut rng = Rng::new();
+        let mut shapes = Vec::new();
+        for i in 0..14 {
+            shapes.push(BgShape {
+                x: rng.range(0.0, 1300.0),
+                yf: rng.range(0.05, 0.95),
+                size: if i < 7 { rng.range(60.0, 150.0) } else { rng.range(24.0, 50.0) },
+                par: if i < 7 { 0.28 } else { 0.52 },
+            });
+        }
+
+        let bests = [
+            ls_get("fw_best_0").and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get("fw_best_1").and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get("fw_best_2").and_then(|s| s.parse().ok()).unwrap_or(0),
+        ];
+        let diff = ls_get("fw_diff").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).min(2);
+        let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
+        audio_set_muted(muted);
+
+        let mut g = Game {
+            canvas, ctx,
+            cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
+            rng,
+            state: State::Menu,
+            diff, muted, bests,
+            t: 0.0, last_ts: 0.0,
+            world_x: 0.0, speed_cur: 240.0,
+            player_y: 0.5, hold: false, auto_up: false,
+            ptr_count: 0, key_hold: false,
+            mini: false, size_cur: SIZE_N,
+            mini_left: 0, normal_since: 99, spawned: 0,
+            next_spawn_x: 720.0, last_center: 0.5,
+            score: 0, gates_passed: 0, shards_got: 0, score_pulse: 0.0,
+            nb_flag: false, last_nb: false,
+            dead_t: 0.0, dead_shown: false,
+            shake: 0.0, flash: 0.0, flash_col: RED,
+            trail: Vec::new(), gates: Vec::new(), portals: Vec::new(),
+            shards: Vec::new(), particles: Vec::new(), popups: Vec::new(),
+            shapes,
+        };
+        g.sync_static_ui();
+        g.sync_pause_btn();
+        g
+    }
+
+    // ------------------------------ UI sync ------------------------------
+    fn sync_static_ui(&self) {
+        txt("hdr-best", &self.bests[self.diff].to_string());
+        txt("hdr-diff", DIFFS[self.diff].name);
+        txt("m-best", &self.bests[self.diff].to_string());
+        for (i, id) in ["diff-chill", "diff-classic", "diff-turbo"].iter().enumerate() {
+            let _ = el(id).class_list().toggle_with_force("active", i == self.diff);
+        }
+        let mb = el("btn-mute");
+        let _ = mb.class_list().toggle_with_force("muted", self.muted);
+        let _ = mb.set_attribute("aria-pressed", if self.muted { "true" } else { "false" });
+        let _ = mb.set_attribute("title", if self.muted { "Unmute (M)" } else { "Mute (M)" });
+    }
+    fn sync_pause_btn(&self) {
+        let b = el("btn-pause");
+        let on = matches!(self.state, State::Playing | State::Paused);
+        let _ = b.class_list().toggle_with_force("off", !on);
+        let _ = b.class_list().toggle_with_force("paused", self.state == State::Paused);
+    }
+
+    // ------------------------------ transitions ------------------------------
+    fn start_run(&mut self) {
+        audio_unlock();
+        audio_music(true);
+        audio_sfx("start");
+        audio_intensity(0.0);
+        self.state = State::Playing;
+        self.world_x = 0.0;
+        self.player_y = 0.5;
+        self.mini = false;
+        self.size_cur = SIZE_N;
+        self.mini_left = 0;
+        self.normal_since = 99;
+        self.spawned = 0;
+        self.next_spawn_x = 720.0;
+        self.last_center = 0.5;
+        self.score = 0;
+        self.gates_passed = 0;
+        self.shards_got = 0;
+        self.score_pulse = 0.0;
+        self.nb_flag = false;
+        self.last_nb = false;
+        self.dead_t = 0.0;
+        self.dead_shown = false;
+        self.shake = 0.0;
+        self.flash = 0.0;
+        self.trail.clear();
+        self.gates.clear();
+        self.portals.clear();
+        self.shards.clear();
+        self.particles.clear();
+        self.popups.clear();
+        show("menu", false);
+        show("death", false);
+        show("pause", false);
+        txt("hdr-best", &self.bests[self.diff].to_string());
+        let _ = el("hdr-best-chip").class_list().remove_1("pulse");
+        self.sync_pause_btn();
+        if let Some(a) = doc().active_element() {
+            if let Ok(h) = a.dyn_into::<HtmlElement>() {
+                let _ = h.blur();
+            }
+        }
+    }
+
+    fn goto_menu(&mut self) {
+        self.state = State::Menu;
+        self.world_x = 0.0;
+        self.player_y = 0.5;
+        self.auto_up = false;
+        self.hold = false;
+        self.ptr_count = 0;
+        self.key_hold = false;
+        self.mini = false;
+        self.size_cur = SIZE_N;
+        self.speed_cur = 240.0;
+        self.shake = 0.0;
+        self.flash = 0.0;
+        self.trail.clear();
+        self.gates.clear();
+        self.portals.clear();
+        self.shards.clear();
+        self.popups.clear();
+        show("menu", true);
+        show("death", false);
+        show("pause", false);
+        self.sync_static_ui();
+        self.sync_pause_btn();
+    }
+
+    fn pause(&mut self) {
+        if self.state != State::Playing { return; }
+        self.state = State::Paused;
+        self.ptr_count = 0;
+        self.key_hold = false;
+        self.hold = false;
+        audio_music(false);
+        show("pause", true);
+        self.sync_pause_btn();
+    }
+    fn resume(&mut self) {
+        if self.state != State::Paused { return; }
+        self.state = State::Playing;
+        audio_music(true);
+        audio_sfx("click");
+        show("pause", false);
+        self.sync_pause_btn();
+    }
+    fn toggle_pause(&mut self) {
+        match self.state {
+            State::Playing => self.pause(),
+            State::Paused => self.resume(),
+            _ => {}
+        }
+    }
+    fn auto_pause(&mut self) {
+        self.ptr_count = 0;
+        self.key_hold = false;
+        if self.state == State::Playing { self.pause(); }
+    }
+    fn toggle_mute(&mut self) {
+        self.muted = !self.muted;
+        audio_unlock();
+        audio_set_muted(self.muted);
+        ls_set("fw_muted", if self.muted { "1" } else { "0" });
+        self.sync_static_ui();
+    }
+    fn set_diff(&mut self, i: usize) {
+        self.diff = i;
+        ls_set("fw_diff", &i.to_string());
+        audio_unlock();
+        audio_sfx("click");
+        self.sync_static_ui();
+    }
+    fn press_action(&mut self) {
+        match self.state {
+            State::Menu => self.start_run(),
+            State::Dead if self.dead_t > 0.45 => self.start_run(),
+            _ => {}
+        }
+    }
+
+    // ------------------------------ input handlers ------------------------------
+    fn on_key_down(&mut self, e: KeyboardEvent) {
+        let code = e.code();
+        let on_btn = e.target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|el| el.closest("button").ok().flatten())
+            .is_some();
+        match code.as_str() {
+            "Space" | "ArrowUp" | "KeyW" => {
+                if on_btn && code == "Space" { return; }
+                let _ = e.prevent_default();
+                audio_unlock();
+                self.key_hold = true;
+                if !e.repeat() { self.press_action(); }
+            }
+            "Enter" => {
+                if on_btn { return; }
+                audio_unlock();
+                self.press_action();
+            }
+            "KeyP" | "Escape" => { if !e.repeat() { self.toggle_pause(); } }
+            "KeyR" => { if !e.repeat() { self.start_run(); } }
+            "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
+            _ => {}
+        }
+    }
+    fn on_key_up(&mut self, e: KeyboardEvent) {
+        match e.code().as_str() {
+            "Space" | "ArrowUp" | "KeyW" => self.key_hold = false,
+            _ => {}
+        }
+    }
+
+    // ------------------------------ effects ------------------------------
+    fn popup(&mut self, x: f64, yf: f64, text: &str, col: &'static str, size: f64) {
+        self.popups.push(Popup { x, yf, text: text.into(), col, t: 0.0, dur: 0.95, size });
+    }
+    fn burst(&mut self, x: f64, y: f64, col: &'static str, n: usize, spd: f64) {
+        for _ in 0..n {
+            let a = self.rng.range(0.0, 6.2832);
+            let v = spd * self.rng.range(0.35, 1.0);
+            self.particles.push(Particle {
+                x, y,
+                vx: a.cos() * v - self.speed_cur * 0.2,
+                vy: a.sin() * v,
+                life: self.rng.range(0.45, 0.9), max: 0.9,
+                size: self.rng.range(2.0, 5.0),
+                col, kind: 0, rot: 0.0, vr: 0.0,
+            });
+        }
+    }
+    fn ring(&mut self, x: f64, y: f64, col: &'static str) {
+        self.particles.push(Particle {
+            x, y, vx: 0.0, vy: 0.0, life: 0.5, max: 0.5,
+            size: 0.0, col, kind: 2, rot: 0.0, vr: 0.0,
+        });
+    }
+    fn confetti(&mut self) {
+        for _ in 0..70 {
+            let col = CONFETTI[(self.rng.f() * 6.0) as usize];
+            self.particles.push(Particle {
+                x: self.world_x + self.rng.range(0.0, VIEW_W),
+                y: self.rng.range(-60.0, -10.0),
+                vx: self.rng.range(-70.0, 70.0),
+                vy: self.rng.range(40.0, 170.0),
+                life: self.rng.range(1.6, 2.6), max: 2.6,
+                size: self.rng.range(4.0, 8.0),
+                col, kind: 1,
+                rot: self.rng.range(0.0, 6.28), vr: self.rng.range(-6.0, 6.0),
+            });
+        }
+    }
+    fn thrust(&mut self, n: usize) {
+        let px = self.world_x + PX;
+        let py = self.player_y * self.h;
+        let col = if self.mini { MAGENTA } else { CYAN };
+        let tan = if self.mini { TAN_M } else { 1.0 };
+        for _ in 0..n {
+            self.particles.push(Particle {
+                x: px - self.size_cur * 0.8,
+                y: py + self.rng.range(-3.0, 3.0),
+                vx: -self.speed_cur * 0.35 + self.rng.range(-30.0, 30.0),
+                vy: self.speed_cur * tan * 0.3 + self.rng.range(-30.0, 30.0),
+                life: self.rng.range(0.15, 0.3), max: 0.3,
+                size: self.rng.range(1.5, 3.0),
+                col, kind: 0, rot: 0.0, vr: 0.0,
+            });
+        }
+    }
+
+    fn apply_portal(&mut self, to_mini: bool, px: f64, py: f64) {
+        self.mini = to_mini;
+        let col = if to_mini { MAGENTA } else { CYAN };
+        audio_sfx(if to_mini { "mini" } else { "grow" });
+        self.popup(px + 30.0, self.player_y - 0.07,
+            if to_mini { "MINI WAVE!" } else { "NORMAL" }, col, 24.0);
+        self.burst(px, py, col, 18, 220.0);
+        self.ring(px, py, col);
+        self.flash = 0.12;
+        self.flash_col = col;
+    }
+
+    fn check_newbest(&mut self, px: f64) {
+        if !self.nb_flag && self.bests[self.diff] > 0 && self.score > self.bests[self.diff] {
+            self.nb_flag = true;
+            self.popup(px + 40.0, self.player_y - 0.12, "NEW BEST!", AMBER, 28.0);
+            audio_sfx("best");
+            let _ = el("hdr-best-chip").class_list().add_1("pulse");
+        }
+        if self.nb_flag {
+            txt("hdr-best", &self.score.to_string());
+        }
+    }
+
+    fn die(&mut self, px: f64, py: f64) {
+        self.state = State::Dead;
+        self.dead_t = 0.0;
+        self.dead_shown = false;
+        self.ptr_count = 0;
+        self.key_hold = false;
+        self.hold = false;
+        self.shake = 16.0;
+        self.flash = 0.55;
+        self.flash_col = RED;
+        let col = if self.mini { MAGENTA } else { CYAN };
+        self.burst(px, py, col, 44, 330.0);
+        self.burst(px, py, INK, 10, 260.0);
+        self.ring(px, py, col);
+        for _ in 0..12 {
+            let a = self.rng.range(0.0, 6.2832);
+            let v = self.rng.range(80.0, 260.0);
+            self.particles.push(Particle {
+                x: px, y: py, vx: a.cos() * v, vy: a.sin() * v - 60.0,
+                life: self.rng.range(0.6, 1.1), max: 1.1,
+                size: self.rng.range(3.0, 6.0),
+                col, kind: 1, rot: self.rng.range(0.0, 6.28), vr: self.rng.range(-8.0, 8.0),
+            });
+        }
+        audio_sfx("death");
+        let nb = self.score > self.bests[self.diff] && self.score > 0;
+        self.last_nb = nb;
+        if nb {
+            self.bests[self.diff] = self.score;
+            ls_set(&format!("fw_best_{}", self.diff), &self.score.to_string());
+            self.confetti();
+        }
+        txt("d-score", &self.score.to_string());
+        txt("d-best", &self.bests[self.diff].to_string());
+        txt("d-shards", &self.shards_got.to_string());
+        txt("hdr-best", &self.bests[self.diff].to_string());
+        let _ = el("d-newbest").class_list().toggle_with_force("hidden", !nb);
+        self.sync_pause_btn();
+    }
+
+    // ------------------------------ spawning ------------------------------
+    fn gap_for(&self, mini: bool) -> f64 {
+        let d = &DIFFS[self.diff];
+        let g = d.gap - (self.gates_passed as f64 * 1.15).min(48.0);
+        if mini { g * 0.9 } else { g }
+    }
+    fn spacing(&self, mini: bool) -> f64 {
+        let d = &DIFFS[self.diff];
+        let s = d.sp - (self.gates_passed as f64 * 1.3).min(58.0);
+        if mini { s * 1.12 } else { s }
+    }
+    fn ensure_spawns(&mut self) {
+        let horizon = self.world_x + VIEW_W + 500.0;
+        while self.next_spawn_x < horizon {
+            let x = self.next_spawn_x;
+            if self.mini_left == 0 && self.normal_since >= 3 && self.spawned >= 4
+                && self.rng.chance(0.22)
+            {
+                self.mini_left = 3 + (self.rng.f() * 2.0) as u8;
+                self.normal_since = 0;
+                let sp0 = self.spacing(false);
+                self.portals.push(Portal { x: x - sp0 * 0.55, to_mini: true, done: false });
+            }
+            let mini = self.mini_left > 0;
+            let warm = if self.spawned < 3 { 28.0 } else { 0.0 };
+            let gap = (self.gap_for(mini) + warm).min(self.h * 0.6);
+            let sp = self.spacing(mini);
+            let tan = if mini { TAN_M } else { 1.0 };
+            let warmk = if self.spawned < 3 { 0.5 } else { 1.0 };
+            let maxd = (sp * tan * 0.62).min(0.30 * self.h) * warmk;
+            let mut c = self.last_center + self.rng.range(-maxd, maxd) / self.h;
+            let lo = (RAIL + 18.0 + gap * 0.5) / self.h;
+            let hi = 1.0 - lo;
+            c = if lo >= hi { 0.5 } else { c.clamp(lo, hi) };
+            self.last_center = c;
+            self.gates.push(Gate {
+                x, center: c, gap, passed: false, mini,
+                hue: (self.spawned % 3) as usize,
+            });
+            if self.spawned > 0 && self.rng.chance(0.5) {
+                self.shards.push(Shard { x: x + GATE_W * 0.5, y: c, taken: false });
+            }
+            self.spawned += 1;
+            if mini {
+                self.mini_left -= 1;
+                self.normal_since = 0;
+                if self.mini_left == 0 {
+                    let spn = self.spacing(false);
+                    self.portals.push(Portal {
+                        x: x + GATE_W + (spn - GATE_W) * 0.5,
+                        to_mini: false, done: false,
+                    });
+                    self.next_spawn_x = x + spn;
+                } else {
+                    self.next_spawn_x = x + sp;
+                }
+            } else {
+                self.normal_since += 1;
+                self.next_spawn_x = x + sp;
+            }
+        }
+    }
+
+    fn cull(&mut self) {
+        let wx = self.world_x;
+        self.gates.retain(|g| g.x + GATE_W > wx - 240.0);
+        self.portals.retain(|p| p.x > wx - 160.0);
+        self.shards.retain(|s| s.x > wx - 160.0);
+        let cut = self.trail.iter().take_while(|p| p.0 < wx - 70.0).count();
+        if cut > 0 { self.trail.drain(0..cut); }
+        if self.trail.len() > 420 {
+            let n = self.trail.len() - 420;
+            self.trail.drain(0..n);
+        }
+    }
+
+    // ------------------------------ updates ------------------------------
+    fn update_fx(&mut self, dt: f64) {
+        for p in &mut self.particles {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += match p.kind { 1 => 300.0, 0 => 60.0, _ => 0.0 } * dt;
+            p.rot += p.vr * dt;
+            p.life -= dt;
+        }
+        self.particles.retain(|p| p.life > 0.0);
+        if self.particles.len() > 700 {
+            let n = self.particles.len() - 700;
+            self.particles.drain(0..n);
+        }
+        for p in &mut self.popups { p.t += dt; }
+        self.popups.retain(|p| p.t < p.dur);
+        self.shake *= (-7.0 * dt).exp();
+        self.flash *= (-5.5 * dt).exp();
+        self.score_pulse *= (-8.0 * dt).exp();
+        let target = if self.mini { SIZE_M } else { SIZE_N };
+        self.size_cur += (target - self.size_cur) * (12.0 * dt).min(1.0);
+    }
+
+    fn update_menu(&mut self, dt: f64) {
+        self.t += dt;
+        self.world_x += 240.0 * dt;
+        self.speed_cur = 240.0;
+        if self.player_y > 0.60 { self.auto_up = true; }
+        if self.player_y < 0.40 { self.auto_up = false; }
+        self.hold = self.auto_up;
+        let vy = 240.0 * if self.auto_up { -1.0 } else { 1.0 };
+        self.player_y += vy * dt / self.h;
+        self.trail.push((self.world_x + PX, self.player_y, false));
+        if self.auto_up { self.thrust(1); }
+        self.cull();
+        self.update_fx(dt);
+    }
+
+    fn update_dead(&mut self, dt: f64) {
+        self.t += dt * 0.35;
+        self.dead_t += dt;
+        if !self.dead_shown && self.dead_t > 0.45 {
+            self.dead_shown = true;
+            show("death", true);
+            if self.last_nb { audio_sfx("best"); }
+        }
+        self.update_fx(dt);
+    }
+
+    fn update_playing(&mut self, dt: f64) {
+        self.t += dt;
+        let hold = self.ptr_count > 0 || self.key_hold;
+        self.hold = hold;
+        let d = &DIFFS[self.diff];
+        let sp = (d.base + (self.gates_passed as f64 * d.ramp).min(d.cap))
+            * if self.mini { MINI_MULT } else { 1.0 };
+        self.speed_cur = sp;
+        let tan = if self.mini { TAN_M } else { 1.0 };
+        let vy = sp * tan * if hold { -1.0 } else { 1.0 };
+        let dx = sp * dt;
+        let n = ((dx / 7.0).ceil() as usize).max(1);
+        let hb = if self.mini { HB_M } else { HB_N };
+        let mut passed = 0u32;
+        let mut got = 0u32;
+        let mut portal = None;
+        let mut died = false;
+
+        for _ in 0..n {
+            let prev = self.world_x + PX;
+            self.world_x += dx / n as f64;
+            self.player_y += vy * (dt / n as f64) / self.h;
+            let px = self.world_x + PX;
+            let py = self.player_y * self.h;
+
+            for p in self.portals.iter_mut() {
+                if !p.done && p.x > prev && p.x <= px {
+                    p.done = true;
+                    portal = Some(p.to_mini);
+                }
+            }
+            if py - hb <= RAIL || py + hb >= self.h - RAIL { died = true; break; }
+            for g in self.gates.iter_mut() {
+                if px + hb > g.x && px - hb < g.x + GATE_W {
+                    let gt = g.center * self.h - g.gap * 0.5;
+                    let gb = g.center * self.h + g.gap * 0.5;
+                    if py - hb < gt || py + hb > gb { died = true; break; }
+                }
+                if !g.passed && g.x + GATE_W < px - hb {
+                    g.passed = true;
+                    passed += 1;
+                }
+            }
+            if died { break; }
+            for s in self.shards.iter_mut() {
+                if !s.taken {
+                    let ddx = px - s.x;
+                    let ddy = py - s.y * self.h;
+                    if ddx * ddx + ddy * ddy < 26.0 * 26.0 {
+                        s.taken = true;
+                        got += 1;
+                    }
+                }
+            }
+            self.trail.push((px, self.player_y, self.mini));
+        }
+
+        let px = self.world_x + PX;
+        let py = self.player_y * self.h;
+        if died { self.die(px, py); return; }
+        if let Some(m) = portal { self.apply_portal(m, px, py); }
+        if passed > 0 {
+            self.gates_passed += passed;
+            self.score += passed;
+            self.score_pulse = 1.0;
+            self.popup(px + 20.0, self.player_y - 0.04, "+1", CYAN, 20.0);
+            audio_sfx("pass");
+            audio_intensity((self.gates_passed as f64 / 40.0).min(1.0));
+        }
+        if got > 0 {
+            self.shards_got += got;
+            self.score += 2 * got;
+            self.popup(px + 20.0, self.player_y - 0.08, "+2", GREEN, 20.0);
+            audio_sfx("shard");
+            self.burst(px, py, GREEN, 14, 180.0);
+            self.ring(px, py, GREEN);
+        }
+        if passed > 0 || got > 0 { self.check_newbest(px); }
+        if hold { self.thrust(2); }
+        self.ensure_spawns();
+        self.cull();
+        self.update_fx(dt);
+    }
+
+    // ------------------------------ frame ------------------------------
+    fn tick(&mut self, ts: f64) {
+        if self.last_ts == 0.0 { self.last_ts = ts; }
+        let dt = ((ts - self.last_ts) / 1000.0).clamp(0.0, 1.0 / 30.0);
+        self.last_ts = ts;
+        self.resize_check();
+        match self.state {
+            State::Menu => self.update_menu(dt),
+            State::Playing => self.update_playing(dt),
+            State::Paused => {}
+            State::Dead => self.update_dead(dt),
+        }
+        self.render();
+    }
+
+        fn resize_check(&mut self) {
+        let cw = self.canvas.client_width() as f64;
+        let ch = self.canvas.client_height() as f64;
+        if cw <= 0.0 || ch <= 0.0 { return; }
+        if cw != self.cw || ch != self.ch {
+            self.cw = cw; self.ch = ch;
+            let pw = (cw / 3.0).round().max(160.0);
+            let ph = (ch / 3.0).round().max(90.0);
+            self.canvas.set_width(pw as u32);
+            self.canvas.set_height(ph as u32);
+            self.scale = pw / VIEW_W;
+            self.h = ph / self.scale;
+            self.ctx.set_image_smoothing_enabled(false);
+        }
+    }
+
+    fn snap(&self, v: f64) -> f64 {
+        (v * self.scale).round() / self.scale
+    }
+
+    fn render(&self) {
+        let c = &self.ctx;
+        let h = self.h;
+        let _ = c.set_transform(self.scale, 0.0, 0.0, self.scale, 0.0, 0.0);
+        c.set_global_alpha(1.0);
+        let _ = c.set_global_composite_operation("source-over");
+        c.set_shadow_blur(0.0);
+        c.set_text_align("left");
+        c.set_text_baseline("alphabetic");
+        self.draw_bg(c, h);
+        c.save();
+        if self.shake > 0.05 {
+            c.translate(
+                ((self.t * 61.0).sin() * self.shake).round(),
+                ((self.t * 47.0).cos() * self.shake * 0.8).round(),
+            );
+        }
+        self.draw_rails(c, h);
+        self.draw_portals(c, h);
+        self.draw_gates(c, h);
+        self.draw_shards(c, h);
+        let fade = if self.state == State::Dead { (1.0 - self.dead_t / 0.9).max(0.0) } else { 1.0 };
+        if fade > 0.0 {
+            self.trail_pass(c, h, 1.0, fade, false);
+            self.trail_pass(c, h, 0.4, fade, true);
+        }
+        if self.state != State::Dead { self.draw_wave(c, h); }
+        self.draw_particles(c);
+        self.draw_popups(c, h);
+        c.restore();
+        if self.flash > 0.005 {
+            c.set_global_alpha(self.flash.min(0.6));
+            fill(c, self.flash_col);
+            c.fill_rect(0.0, 0.0, VIEW_W, h);
+            c.set_global_alpha(1.0);
+        }
+        if self.state != State::Menu { self.draw_hud(c, h); }
+    }
+
+    fn draw_bg(&self, c: &Ctx, h: f64) {
+        fill(c, FIELD);
+        c.fill_rect(0.0, 0.0, VIEW_W, h);
+        fill(c, FIELD_DARK);
+        for s in &self.shapes {
+            let sx = (s.x - self.world_x * s.par).rem_euclid(1300.0) - 170.0;
+            if sx < -220.0 || sx > 1180.0 { continue; }
+            let r = (s.size * 0.5).round();
+            c.fill_rect((sx - r).round(), (s.yf * h - r).round(), r * 2.0, r * 2.0);
+        }
+    }
+
+    fn draw_rails(&self, c: &Ctx, h: f64) {
+        fill(c, PURPLE);
+        c.fill_rect(0.0, 0.0, VIEW_W, RAIL);
+        c.fill_rect(0.0, h - RAIL, VIEW_W, RAIL);
+        fill(c, BLACK);
+        let off = self.world_x.rem_euclid(32.0);
+        let mut x = -off - 32.0;
+        while x < VIEW_W + 32.0 {
+            c.begin_path();
+            c.move_to(x, 0.0);
+            c.line_to(x + 16.0, RAIL - 6.0);
+            c.line_to(x + 32.0, 0.0);
+            c.close_path();
+            c.fill();
+            c.begin_path();
+            c.move_to(x, h);
+            c.line_to(x + 16.0, h - RAIL + 6.0);
+            c.line_to(x + 32.0, h);
+            c.close_path();
+            c.fill();
+            x += 32.0;
+        }
+        fill(c, ACID);
+        c.fill_rect(0.0, RAIL - 4.0, VIEW_W, 2.0);
+        c.fill_rect(0.0, h - RAIL + 2.0, VIEW_W, 2.0);
+        fill(c, YELLOW);
+        c.fill_rect(0.0, RAIL - 2.0, VIEW_W, 2.0);
+        c.fill_rect(0.0, h - RAIL, VIEW_W, 2.0);
+    }
+
+    fn draw_gates(&self, c: &Ctx, h: f64) {
+        for g in &self.gates {
+            let sx = (g.x - self.world_x).round();
+            if sx + GATE_W < -20.0 || sx > VIEW_W + 20.0 { continue; }
+            let gt = (g.center * h - g.gap * 0.5).round();
+            let gb = (g.center * h + g.gap * 0.5).round();
+            let top_h = (gt - RAIL).max(0.0);
+            let bot_h = (h - RAIL - gb).max(0.0);
+            fill(c, BLACK);
+            c.fill_rect(sx, RAIL, GATE_W, top_h);
+            c.fill_rect(sx, gb, GATE_W, bot_h);
+            stroke(c, PURPLE);
+            c.set_line_width(2.0);
+            c.stroke_rect(sx + 1.0, RAIL, GATE_W - 2.0, top_h);
+            c.stroke_rect(sx + 1.0, gb, GATE_W - 2.0, bot_h);
+            fill(c, if g.mini { YELLOW } else { ACID });
+            c.fill_rect(sx - 2.0, gt - 4.0, GATE_W + 4.0, 4.0);
+            c.fill_rect(sx - 2.0, gb, GATE_W + 4.0, 4.0);
+        }
+    }
+
+    fn draw_portals(&self, c: &Ctx, h: f64) {
+        for p in &self.portals {
+            let sx = (p.x - self.world_x).round();
+            if sx < -40.0 || sx > VIEW_W + 40.0 { continue; }
+            let col = if p.to_mini { YELLOW } else { CYAN };
+            let blink = if (self.t * 6.0) as i32 % 2 == 0 { 1.0 } else { 0.55 };
+            c.set_global_alpha(0.25);
+            fill(c, col);
+            c.fill_rect(sx - 2.0, RAIL, 4.0, h - RAIL * 2.0);
+            c.set_global_alpha(blink);
+            let cy = (h * 0.5).round();
+            c.fill_rect(sx - 10.0, cy - 34.0, 4.0, 68.0);
+            c.fill_rect(sx + 6.0, cy - 34.0, 4.0, 68.0);
+            c.fill_rect(sx - 10.0, cy - 34.0, 20.0, 4.0);
+            c.fill_rect(sx - 10.0, cy + 30.0, 20.0, 4.0);
+            if p.to_mini {
+                c.fill_rect(sx - 4.0, cy - 6.0, 8.0, 12.0);
+            } else {
+                c.fill_rect(sx - 8.0, cy - 10.0, 16.0, 20.0);
+            }
+            c.set_global_alpha(1.0);
+        }
+    }
+
+    fn draw_shards(&self, c: &Ctx, h: f64) {
+        for s in &self.shards {
+            if s.taken { continue; }
+            let sx = (s.x - self.world_x).round();
+            if sx < -30.0 || sx > VIEW_W + 30.0 { continue; }
+            let sy = (s.y * h).round();
+            let pulse = if (self.t * 4.0 + s.x) as i32 % 2 == 0 { 2.0 } else { 0.0 };
+            fill(c, GREEN);
+            c.fill_rect(sx - 8.0 - pulse, sy - 8.0 - pulse, 16.0 + pulse * 2.0, 16.0 + pulse * 2.0);
+            fill(c, WHITE);
+            c.fill_rect(sx - 3.0, sy - 3.0, 6.0, 6.0);
+        }
+    }
+
+    fn trail_pass(&self, c: &Ctx, h: f64, w_mult: f64, alpha: f64, core: bool) {
+        let pts = &self.trail;
+        let n = pts.len();
+        if n < 2 { return; }
+        c.save();
+        c.set_line_cap("butt");
+        c.set_line_join("miter");
+        c.set_miter_limit(10.0);
+        let mut start = 0;
+        while start < n - 1 {
+            let mini = pts[start].2;
+            let mut end = start + 1;
+            while end < n - 1 && pts[end].2 == mini { end += 1; }
+            c.begin_path();
+            for k in start..=end {
+                let p = &pts[k];
+                if k == start { c.move_to(p.0 - self.world_x, p.1 * h); }
+                else { c.line_to(p.0 - self.world_x, p.1 * h); }
+            }
+            let base = if mini { 7.0 } else { 20.0 };
+            c.set_line_width(base * w_mult);
+            c.set_global_alpha(alpha);
+            stroke(c, if core { WHITE } else { PINK });
+            c.stroke();
+            start = end;
+        }
+        c.restore();
+    }
+
+    fn draw_wave(&self, c: &Ctx, h: f64) {
+        let px = PX;
+        let py = (self.player_y * h).round();
+        let r = (self.size_cur * 0.42).round();
+        fill(c, BLACK);
+        c.begin_path();
+        let _ = c.arc(px, py, r + 2.0, 0.0, 6.2832);
+        c.fill();
+        fill(c, CYAN);
+        c.begin_path();
+        let _ = c.arc(px, py, r, 0.0, 6.2832);
+        c.fill();
+        fill(c, PINK);
+        c.fill_rect(px - r * 0.4, py - r * 0.4, r * 0.8, r * 0.8);
+        fill(c, WHITE);
+        c.fill_rect(px - r * 0.5, py - r * 0.6, 2.0, 2.0);
+    }
+
+    fn draw_particles(&self, c: &Ctx) {
+        for p in &self.particles {
+            let a = (p.life / p.max).clamp(0.0, 1.0);
+            let sx = (p.x - self.world_x).round();
+            let sy = p.y.round();
+            c.set_global_alpha(a);
+            match p.kind {
+                0 => {
+                    fill(c, p.col);
+                    let s = (p.size * a.max(0.3)).round().max(2.0);
+                    c.fill_rect(sx - s / 2.0, sy - s / 2.0, s, s);
+                }
+                2 => {
+                    stroke(c, p.col);
+                    c.set_line_width(2.0);
+                    let r = ((1.0 - a) * 60.0 + 8.0).round();
+                    c.stroke_rect(sx - r, sy - r, r * 2.0, r * 2.0);
+                }
+                _ => {
+                    c.save();
+                    c.translate(sx, sy);
+                    c.rotate((p.rot / 1.5708).round() * 1.5708);
+                    fill(c, p.col);
+                    c.fill_rect(-p.size * 0.5, -p.size * 0.5, p.size, p.size);
+                    c.restore();
+                }
+            }
+        }
+        c.set_global_alpha(1.0);
+    }
+
+    fn draw_popups(&self, c: &Ctx, h: f64) {
+        let u = 1.0 / self.scale;
+        c.set_text_align("center");
+        c.set_text_baseline("middle");
+        for p in &self.popups {
+            let k = (p.t / p.dur).clamp(0.0, 1.0);
+            let ease = 1.0 - (1.0 - k) * (1.0 - k);
+            let bp = if p.size >= 26.0 { 16.0 } else { 8.0 };
+            c.set_font(&format!("{}px 'Press Start 2P', monospace", bp * u));
+            c.set_global_alpha((1.0 - k).powf(1.4));
+            let x = self.snap(p.x - self.world_x);
+            let y = self.snap(p.yf * h - 46.0 * ease);
+            fill(c, BLACK);
+            let _ = c.fill_text(&p.text, x + 2.0 * u, y + 2.0 * u);
+            fill(c, p.col);
+            let _ = c.fill_text(&p.text, x, y);
+        }
+        c.set_global_alpha(1.0);
+    }
+
+    fn draw_hud(&self, c: &Ctx, h: f64) {
+        let u = 1.0 / self.scale;
+        let bp = if self.score_pulse > 0.5 { 24.0 } else { 16.0 };
+        c.set_font(&format!("{}px 'Press Start 2P', monospace", bp * u));
+        c.set_text_align("center");
+        c.set_text_baseline("middle");
+        let label = self.score.to_string();
+        let (x, y) = (self.snap(480.0), self.snap(60.0));
+        fill(c, BLACK);
+        let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
+        fill(c, WHITE);
+        let _ = c.fill_text(&label, x, y);
+        c.set_font(&format!("{}px 'Press Start 2P', monospace", 8.0 * u));
+        c.set_text_baseline("alphabetic");
+        c.set_text_align("right");
+        let m = format!("x{:.2}", self.speed_cur / DIFFS[self.diff].base);
+        fill(c, BLACK);
+        let _ = c.fill_text(&m, self.snap(942.0) + 2.0 * u, self.snap(46.0) + 2.0 * u);
+        fill(c, if self.mini { YELLOW } else { WHITE });
+        let _ = c.fill_text(&m, self.snap(942.0), self.snap(46.0));
+        if self.mini {
+            c.set_text_align("center");
+            c.set_text_baseline("middle");
+            fill(c, BLACK);
+            let _ = c.fill_text("MINI", self.snap(480.0) + 2.0 * u, self.snap(92.0) + 2.0 * u);
+            fill(c, YELLOW);
+            let _ = c.fill_text("MINI", self.snap(480.0), self.snap(92.0));
+        }
+        let _ = h;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Wiring + main loop
+// ---------------------------------------------------------------------------
+fn wire(game: &Rc<RefCell<Game>>) {
+    let win = web_sys::window().unwrap();
+    let document = doc();
+    let arena = el("arena");
+
+    {
+        let g = game.clone();
+        listen!(&arena, "pointerdown", web_sys::Event, move |e: web_sys::Event| {
+            let on_btn = e.target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .and_then(|el| el.closest("button").ok().flatten())
+                .is_some();
+            if on_btn { return; }
+            let _ = e.prevent_default();
+            audio_unlock();
+            let mut gm = g.borrow_mut();
+            gm.ptr_count += 1;
+            gm.press_action();
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&win, "pointerup", web_sys::Event, move |_e: web_sys::Event| {
+            let mut gm = g.borrow_mut();
+            gm.ptr_count = (gm.ptr_count - 1).max(0);
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&win, "pointercancel", web_sys::Event, move |_e: web_sys::Event| {
+            let mut gm = g.borrow_mut();
+            gm.ptr_count = (gm.ptr_count - 1).max(0);
+        });
+    }
+    listen!(&arena, "contextmenu", web_sys::Event, |e: web_sys::Event| {
+        let _ = e.prevent_default();
+    });
+    {
+        let g = game.clone();
+        listen!(&win, "keydown", KeyboardEvent, move |e: KeyboardEvent| {
+            g.borrow_mut().on_key_down(e);
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&win, "keyup", KeyboardEvent, move |e: KeyboardEvent| {
+            g.borrow_mut().on_key_up(e);
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&document, "visibilitychange", web_sys::Event, move |_e: web_sys::Event| {
+            if doc().hidden() { g.borrow_mut().auto_pause(); }
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&win, "blur", web_sys::Event, move |_e: web_sys::Event| {
+            g.borrow_mut().auto_pause();
+        });
+    }
+
+    // hold-to-launch: pressing these buttons also counts as a hold
+    for id in ["btn-launch", "btn-retry"] {
+        let g = game.clone();
+        listen!(&el(id), "pointerdown", web_sys::Event, move |_e: web_sys::Event| {
+            audio_unlock();
+            g.borrow_mut().ptr_count += 1;
+        });
+    }
+
+    {
+        let g = game.clone();
+        click("btn-launch", move || { g.borrow_mut().start_run(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-retry", move || { g.borrow_mut().start_run(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-menu", move || { audio_sfx("click"); g.borrow_mut().goto_menu(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-resume", move || { g.borrow_mut().resume(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-prestart", move || { g.borrow_mut().start_run(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-pmenu", move || { audio_sfx("click"); g.borrow_mut().goto_menu(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-mute", move || { g.borrow_mut().toggle_mute(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-pause", move || { g.borrow_mut().toggle_pause(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-restart", move || { g.borrow_mut().start_run(); });
+    }
+    for (i, id) in ["diff-chill", "diff-classic", "diff-turbo"].iter().enumerate() {
+        let g = game.clone();
+        click(id, move || { g.borrow_mut().set_diff(i); });
+    }
+}
+
+fn spawn_loop(game: &Rc<RefCell<Game>>) {
+    let f: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
+    let f2 = f.clone();
+    let g = game.clone();
+    *f.borrow_mut() = Some(Closure::new(move |ts: f64| {
+        g.borrow_mut().tick(ts);
+        let _ = web_sys::window().unwrap()
+            .request_animation_frame(f2.borrow().as_ref().unwrap().as_ref().unchecked_ref());
+    }));
+    let _ = web_sys::window().unwrap()
+        .request_animation_frame(f.borrow().as_ref().unwrap().as_ref().unchecked_ref());
+}
+
+#[wasm_bindgen(start)]
+pub fn start() {
+    console_error_panic_hook::set_once();
+    let game = Rc::new(RefCell::new(Game::new()));
+    wire(&game);
+    spawn_loop(&game);
+}
