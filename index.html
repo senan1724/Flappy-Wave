@@ -1262,6 +1262,70 @@
                 font-size: 15px
             }
         }
+
+        .color-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: #0d0d14;
+            padding: 8px 14px;
+            margin-bottom: 18px
+        }
+
+        .color-label {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 2px;
+            color: #b9a8e8;
+            margin-right: 4px;
+            min-width: 50px
+        }
+
+        .swatch {
+            width: 26px;
+            height: 26px;
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            background: var(--c);
+            padding: 0;
+            cursor: pointer;
+            transition: transform .12s;
+            box-shadow: 2px 2px 0 #000
+        }
+
+        .swatch:hover {
+            transform: translate(-1px, -1px);
+            box-shadow: 3px 3px 0 #000;
+            border-color: #fff
+        }
+
+        .swatch:active {
+            transform: translate(2px, 2px);
+            box-shadow: 0 0 0 #000
+        }
+
+        .swatch.active {
+            border: 2px solid #ffe600;
+            box-shadow: 0 0 0 2px #0d0d14, 0 0 12px #ffe600, 4px 4px 0 #000
+        }
+
+        @media (max-width:680px) {
+            .color-row {
+                padding: 6px 8px;
+                gap: 4px
+            }
+
+            .swatch {
+                width: 22px;
+                height: 22px
+            }
+
+            .color-label {
+                font-size: 7px;
+                min-width: 40px
+            }
+        }
     </style>
 </head>
 
@@ -1356,6 +1420,28 @@
                         <button id="theme-0" class="active">DEADLOCKED</button>
                         <button id="theme-1">TOE 2</button>
                         <button id="theme-2">BLAST PROC</button>
+                    </div>
+                    <div class="color-row" role="group" aria-label="Wave color">
+                        <span class="color-label">WAVE</span>
+                        <button id="wave-0" class="swatch active" data-c="0" style="--c:#ffffff"></button>
+                        <button id="wave-1" class="swatch" data-c="1" style="--c:#25e2ff"></button>
+                        <button id="wave-2" class="swatch" data-c="2" style="--c:#ff2fd6"></button>
+                        <button id="wave-3" class="swatch" data-c="3" style="--c:#8dff4a"></button>
+                        <button id="wave-4" class="swatch" data-c="4" style="--c:#ffe600"></button>
+                        <button id="wave-5" class="swatch" data-c="5" style="--c:#ff8a1f"></button>
+                        <button id="wave-6" class="swatch" data-c="6" style="--c:#ff3355"></button>
+                        <button id="wave-7" class="swatch" data-c="7" style="--c:#8a5cff"></button>
+                    </div>
+                    <div class="color-row" role="group" aria-label="Icon color">
+                        <span class="color-label">ICON</span>
+                        <button id="icon-0" class="swatch active" data-c="0" style="--c:#ffffff"></button>
+                        <button id="icon-1" class="swatch" data-c="1" style="--c:#25e2ff"></button>
+                        <button id="icon-2" class="swatch" data-c="2" style="--c:#ff2fd6"></button>
+                        <button id="icon-3" class="swatch" data-c="3" style="--c:#8dff4a"></button>
+                        <button id="icon-4" class="swatch" data-c="4" style="--c:#ffe600"></button>
+                        <button id="icon-5" class="swatch" data-c="5" style="--c:#ff8a1f"></button>
+                        <button id="icon-6" class="swatch" data-c="6" style="--c:#ff3355"></button>
+                        <button id="icon-7" class="swatch" data-c="7" style="--c:#8a5cff"></button>
                     </div>
                     <div>
                         <button id="btn-launch" class="btn primary big">

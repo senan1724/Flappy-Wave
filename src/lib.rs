@@ -157,6 +157,15 @@ const THEMES: [Theme; 3] = [
     },
 ];
 
+const PALETTE: [&str; 8] = [
+    "#ffffff", "#25e2ff", "#ff2fd6", "#8dff4a",
+    "#ffe600", "#ff8a1f", "#ff3355", "#8a5cff",
+];
+const PALETTE_FACE: [&str; 8] = [
+    "#0d0d14", "#0d0d14", "#ffffff", "#0d0d14",
+    "#0d0d14", "#ffffff", "#ffffff", "#ffffff",
+];
+
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
@@ -310,6 +319,8 @@ struct Game {
     popups: Vec<Popup>,
     shapes: Vec<BgShape>,
     theme: usize,
+    wave_col: usize,
+    icon_col: usize,
 }
 
 impl Game {
@@ -338,13 +349,15 @@ impl Game {
         let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
         let theme = ls_get("fw_theme").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(2);
         audio_set_muted(muted);
+        let wave_col = ls_get("fw_wave_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
+        let icon_col = ls_get("fw_icon_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(7);
 
         let mut g = Game {
             canvas, ctx,
             cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
             rng,
             state: State::Menu,
-            diff, theme, muted, bests,
+            diff, theme, wave_col, icon_col, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -375,6 +388,10 @@ impl Game {
         }
         for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.theme);
+        }
+        for i in 0..8 {
+            let _ = el(&format!("wave-{}", i)).class_list().toggle_with_force("active", i == self.wave_col);
+            let _ = el(&format!("icon-{}", i)).class_list().toggle_with_force("active", i == self.icon_col);
         }
         let mb = el("btn-mute");
         let _ = mb.class_list().toggle_with_force("muted", self.muted);
@@ -514,6 +531,20 @@ impl Game {
         audio_sfx("click");
         self.sync_static_ui();
     }
+    fn set_wave_col(&mut self, i: usize) {
+        self.wave_col = i;
+        ls_set("fw_wave_col", &i.to_string());
+        audio_unlock();
+        audio_sfx("click");
+        self.sync_static_ui();
+    }
+    fn set_icon_col(&mut self, i: usize) {
+        self.icon_col = i;
+        ls_set("fw_icon_col", &i.to_string());
+        audio_unlock();
+        audio_sfx("click");
+        self.sync_static_ui();
+    }
     fn press_action(&mut self) {
         match self.state {
             State::Menu => self.start_run(),
@@ -608,7 +639,7 @@ impl Game {
     fn thrust(&mut self, n: usize) {
         let px = self.world_x + PX;
         let py = self.player_y * self.h;
-        let col = THEMES[self.theme].trail;
+        let col = PALETTE[self.wave_col];
         let tan = if self.mini { TAN_M } else { 1.0 };
         for _ in 0..n {
             self.particles.push(Particle {
@@ -658,7 +689,7 @@ impl Game {
         self.flash = 0.55;
         self.flash_col = RED;
         self.held_logged = false; self.flips.clear();
-        let col = THEMES[self.theme].trail;
+        let col = PALETTE[self.wave_col];
         self.burst(px, py, col, 44, 330.0);
         self.burst(px, py, INK, 10, 260.0);
         self.ring(px, py, col);
@@ -1155,7 +1186,7 @@ impl Game {
             let base = if mini { 7.0 } else { 20.0 };
             c.set_line_width(base * w_mult);
             c.set_global_alpha(alpha);
-            stroke(c, if core { THEMES[self.theme].trail_core } else { THEMES[self.theme].trail });
+            stroke(c, if core { WHITE } else { PALETTE[self.wave_col] });
             c.stroke();
             start = end;
         }
@@ -1171,11 +1202,11 @@ impl Game {
         c.begin_path();
         let _ = c.arc(px, py, r + 2.0, 0.0, 6.2832);
         c.fill();
-        fill(c, th.icon);
+        fill(c, PALETTE[self.icon_col]);
         c.begin_path();
         let _ = c.arc(px, py, r, 0.0, 6.2832);
         c.fill();
-        fill(c, th.icon_face);
+        fill(c, PALETTE_FACE[self.icon_col]);
         c.fill_rect(px - r * 0.4, py - r * 0.4, r * 0.8, r * 0.8);
         fill(c, WHITE);
         c.fill_rect(px - r * 0.5, py - r * 0.6, 2.0, 2.0);
@@ -1344,6 +1375,14 @@ fn wire(game: &Rc<RefCell<Game>>) {
     for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
         let g = game.clone();
         click(id, move || { g.borrow_mut().set_theme(i); });
+    }
+    for i in 0..8 {
+        let g = game.clone();
+        click(&format!("wave-{}", i), move || { g.borrow_mut().set_wave_col(i); });
+    }
+    for i in 0..8 {
+        let g = game.clone();
+        click(&format!("icon-{}", i), move || { g.borrow_mut().set_icon_col(i); });
     }
 
     {
