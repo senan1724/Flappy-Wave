@@ -4,10 +4,6 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, KeyboardEvent};
 
-// ---------------------------------------------------------------------------
-// Audio: tiny WebAudio synth embedded as a wasm-bindgen snippet.
-// All game logic and rendering is Rust; this is just the sound engine.
-// ---------------------------------------------------------------------------
 #[wasm_bindgen(inline_js = r#"
 let AC=null,master,musicBus,sfxBus,lp,hatHP,noiseBuf;
 let muted=false,playing=false,timer=null,nextT=0,step=0,inten=0;
