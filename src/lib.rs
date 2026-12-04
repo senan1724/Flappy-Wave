@@ -467,7 +467,7 @@ impl Game {
     }
 
     // ------------------------------ input handlers ------------------------------
-        fn on_key_down(&mut self, e: KeyboardEvent) {
+    fn on_key_down(&mut self, e: KeyboardEvent) {
         let code = e.code();
         let on_btn = e.target()
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
