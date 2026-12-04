@@ -106,11 +106,13 @@ struct Diff {
     ramp: f64,
     cap: f64,
     sp: f64,
+    mini: f64,
+    cool: u32,
 }
 const DIFFS: [Diff; 3] = [
-    Diff { name: "CHILL",   base: 250.0, gap: 218.0, ramp: 4.0, cap: 150.0, sp: 352.0 },
-    Diff { name: "CLASSIC", base: 295.0, gap: 196.0, ramp: 5.0, cap: 185.0, sp: 332.0 },
-    Diff { name: "TURBO",   base: 345.0, gap: 180.0, ramp: 6.0, cap: 205.0, sp: 316.0 },
+    Diff { name: "CHILL",   base: 250.0, gap: 218.0, ramp: 4.0, cap: 150.0, sp: 352.0, mini: 0.0,  cool: 3 },
+    Diff { name: "CLASSIC", base: 295.0, gap: 196.0, ramp: 5.0, cap: 185.0, sp: 332.0, mini: 0.22, cool: 3 },
+    Diff { name: "TURBO",   base: 345.0, gap: 180.0, ramp: 6.0, cap: 205.0, sp: 316.0, mini: 0.42, cool: 2 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -647,8 +649,10 @@ impl Game {
         let horizon = self.world_x + VIEW_W + 500.0;
         while self.next_spawn_x < horizon {
             let x = self.next_spawn_x;
-            if self.mini_left == 0 && self.normal_since >= 3 && self.spawned >= 4
-                && self.rng.chance(0.22)
+            if self.mini_left == 0
+                && self.normal_since >= DIFFS[self.diff].cool
+                && self.spawned >= 4
+                && self.rng.chance(DIFFS[self.diff].mini)
             {
                 self.mini_left = 3 + (self.rng.f() * 2.0) as u8;
                 self.normal_since = 0;
