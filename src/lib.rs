@@ -79,7 +79,7 @@ const SIZE_N: f64 = 30.0;
 const SIZE_M: f64 = 18.0;
 const HB_N: f64 = 7.0;
 const HB_M: f64 = 4.5;
-const TAN_M: f64 = 2.41421356237; // cot(22.5°) → bearing 22.5° up / 157.5° down from north
+const TAN_M: f64 = 2.0;
 const MINI_MULT: f64 = 1.18;
 
 const CYAN: &str = "#25e2ff";
