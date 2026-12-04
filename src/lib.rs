@@ -488,7 +488,7 @@ impl Game {
     }
     fn on_key_up(&mut self, e: KeyboardEvent) {
         match e.code().as_str() {
-            "Space" | "ArrowUp" | "KeyW" => self.key_hold = false,
+            "Space" | "ArrowUp" | "KeyW" => { self.key_hold = false; self.sync_input(); }
             _ => {}
         }
     }
