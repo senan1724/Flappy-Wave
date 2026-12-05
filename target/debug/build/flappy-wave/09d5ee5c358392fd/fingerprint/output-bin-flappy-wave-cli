@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["console_error_panic_hook","flappy_wave","js_sys","wasm_bindgen","web_sys"]}

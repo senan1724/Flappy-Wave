@@ -287,6 +287,7 @@ struct Game {
     flips: Vec<(f64, bool)>,
     mini: bool,
     size_cur: f64,
+    wave_ang: f64,
     mini_left: u8,
     normal_since: u32,
     spawned: u32,
@@ -356,7 +357,7 @@ impl Game {
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
             ptr_count: 0, key_hold: false, held_logged: false, flips: Vec::new(),
-            mini: false, size_cur: SIZE_N,
+            mini: false, size_cur: SIZE_N, wave_ang: std::f64::consts::FRAC_PI_4,
             mini_left: 0, normal_since: 99, spawned: 0,
             next_spawn_x: 720.0, last_center: 0.5,
             score: 0, gates_passed: 0, shards_got: 0, score_pulse: 0.0,
@@ -388,6 +389,9 @@ impl Game {
             let _ = el(&format!("icon-{}", i)).class_list().toggle_with_force("active", i == self.icon_col);
             let _ = el(&format!("face-{}", i)).class_list().toggle_with_force("active", i == self.icon_face_col);
         }
+        let _ = el("prev-trail").set_attribute("stroke", PALETTE[self.wave_col]);
+        let _ = el("prev-icon").set_attribute("fill", PALETTE[self.icon_col]);
+        let _ = el("prev-face").set_attribute("fill", PALETTE[self.icon_face_col]);
         let mb = el("btn-mute");
         let _ = mb.class_list().toggle_with_force("muted", self.muted);
         let _ = mb.set_attribute("aria-pressed", if self.muted { "true" } else { "false" });
@@ -411,6 +415,7 @@ impl Game {
         self.player_y = 0.5;
         self.mini = false;
         self.size_cur = SIZE_N;
+        self.wave_ang = std::f64::consts::FRAC_PI_4;
         self.mini_left = 0;
         self.normal_since = 99;
         self.spawned = 0;
@@ -436,6 +441,7 @@ impl Game {
         self.hold = self.ptr_count > 0 || self.key_hold;
         self.held_logged = self.hold;
         show("menu", false);
+        show("customize", false);
         show("death", false);
         show("pause", false);
         txt("hdr-best", &self.bests[self.diff].to_string());
@@ -467,6 +473,7 @@ impl Game {
         self.shards.clear();
         self.popups.clear();
         show("menu", true);
+        show("customize", false);
         show("death", false);
         show("pause", false);
         self.sync_static_ui();
@@ -547,7 +554,34 @@ impl Game {
         audio_sfx("click");
         self.sync_static_ui();
     }
+    fn open_customize(&mut self) {
+        audio_unlock();
+        audio_sfx("click");
+        show("menu", false);
+        show("customize", true);
+        self.sync_static_ui();
+    }
+    fn close_customize(&mut self) {
+        audio_sfx("click");
+        show("customize", false);
+        show("menu", true);
+    }
+    fn shuffle_colors(&mut self) {
+        let n = PALETTE.len() as f64;
+        self.wave_col = (self.rng.f() * n) as usize;
+        self.icon_col = (self.rng.f() * n) as usize;
+        self.icon_face_col = (self.rng.f() * n) as usize;
+        ls_set("fw_wave_col", &self.wave_col.to_string());
+        ls_set("fw_icon_col", &self.icon_col.to_string());
+        ls_set("fw_icon_face_col", &self.icon_face_col.to_string());
+        audio_sfx("shard");
+        self.sync_static_ui();
+    }
+    fn customize_open(&self) -> bool {
+        !el("customize").class_list().contains("gone")
+    }
     fn press_action(&mut self) {
+        if self.customize_open() { return; }
         match self.state {
             State::Menu => self.start_run(),
             State::Dead if self.dead_t > 0.45 => self.start_run(),
@@ -576,7 +610,12 @@ impl Game {
                 audio_unlock();
                 self.press_action();
             }
-            "KeyP" | "Escape" => { if !e.repeat() { self.toggle_pause(); } }
+            "KeyP" => { if !e.repeat() { self.toggle_pause(); } }
+            "Escape" => {
+                if !e.repeat() {
+                    if self.customize_open() { self.close_customize(); } else { self.toggle_pause(); }
+                }
+            }
             "KeyR" => { if !e.repeat() { self.start_run(); } }
             "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
             _ => {}
@@ -820,6 +859,9 @@ impl Game {
         self.score_pulse *= (-8.0 * dt).exp();
         let target = if self.mini { SIZE_M } else { SIZE_N };
         self.size_cur += (target - self.size_cur) * (12.0 * dt).min(1.0);
+        let slope = if self.mini { TAN_M } else { 1.0 };
+        let ang_target = if self.hold { -slope.atan() } else { slope.atan() };
+        self.wave_ang += (ang_target - self.wave_ang) * (1.0 - (-16.0 * dt).exp());
     }
 
     fn update_menu(&mut self, dt: f64) {
@@ -1005,7 +1047,6 @@ impl Game {
         let fade = if self.state == State::Dead { (1.0 - self.dead_t / 0.9).max(0.0) } else { 1.0 };
         if fade > 0.0 {
             self.trail_pass(c, h, 1.0, fade, false);
-            self.trail_pass(c, h, 0.4, fade, true);
         }
         if self.state != State::Dead { self.draw_wave(c, h); }
         self.draw_particles(c);
@@ -1195,23 +1236,41 @@ impl Game {
         c.restore();
     }
 
-    fn draw_wave(&self, c: &Ctx, h: f64) {
-        let px = PX;
-        let py = (self.player_y * h).round();
-        let r = (self.size_cur * 0.42).round();
-        let th = &THEMES[self.theme];
-        fill(c, BLACK);
+        fn draw_wave(&self, c: &Ctx, h: f64) {
+        let px = self.snap(PX);
+        let py = self.snap(self.player_y * h);
+        let s = self.size_cur * 0.6;
+        let ow = (0.22 * s).max(1.2 / self.scale);
+        c.save();
+        c.translate(px, py);
+        c.rotate(self.wave_ang);
+        c.set_line_join("miter");
+        c.set_miter_limit(6.0);
+        c.set_line_width(ow);
+        stroke(c, BLACK);
+        // secondary chevron, tucked under the dart (no gap)
+        fill(c, PALETTE[self.icon_face_col]);
         c.begin_path();
-        let _ = c.arc(px, py, r + 2.0, 0.0, 6.2832);
+        c.move_to(-0.75 * s, -0.5 * s);
+        c.line_to(-0.22 * s, 0.0);
+        c.line_to(-0.75 * s, 0.5 * s);
+        c.line_to(-1.25 * s, 0.72 * s);
+        c.line_to(-0.8 * s, 0.0);
+        c.line_to(-1.25 * s, -0.72 * s);
+        c.close_path();
         c.fill();
+        c.stroke();
+        // primary dart, drawn last so it caps the chevron seam
         fill(c, PALETTE[self.icon_col]);
         c.begin_path();
-        let _ = c.arc(px, py, r, 0.0, 6.2832);
+        c.move_to(1.15 * s, 0.0);
+        c.line_to(-0.7 * s, 0.8 * s);
+        c.line_to(-0.25 * s, 0.0);
+        c.line_to(-0.7 * s, -0.8 * s);
+        c.close_path();
         c.fill();
-        fill(c, PALETTE[self.icon_face_col]);
-        c.fill_rect(px - r * 0.4, py - r * 0.4, r * 0.8, r * 0.8);
-        fill(c, WHITE);
-        c.fill_rect(px - r * 0.5, py - r * 0.6, 2.0, 2.0);
+        c.stroke();
+        c.restore();
     }
 
     fn draw_particles(&self, c: &Ctx) {
@@ -1305,6 +1364,18 @@ fn wire(game: &Rc<RefCell<Game>>) {
     let document = doc();
     let arena = el("arena");
 
+    // Re-anchor UI nodes so nesting mistakes in index.html can't hide them:
+    // pencil belongs to the menu panel, customize overlay belongs to the arena.
+    if let (Some(btn), Ok(Some(mp))) = (
+        doc().get_element_by_id("btn-customize"),
+        el("menu").query_selector(".menu-panel"),
+    ) {
+        let _ = mp.append_child(&btn);
+    }
+    if let Some(cz) = doc().get_element_by_id("customize") {
+        let _ = arena.append_child(&cz);
+    }
+
     {
         let g = game.clone();
         listen!(&arena, "pointerdown", web_sys::Event, move |e: web_sys::Event| {
@@ -1389,6 +1460,18 @@ fn wire(game: &Rc<RefCell<Game>>) {
     for i in 0..PALETTE.len() {
         let g = game.clone();
         click(&format!("face-{}", i), move || { g.borrow_mut().set_icon_face_col(i); });
+    }
+    {
+        let g = game.clone();
+        click("btn-customize", move || { g.borrow_mut().open_customize(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-back", move || { g.borrow_mut().close_customize(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-shuffle", move || { g.borrow_mut().shuffle_colors(); });
     }
     {
         let g = game.clone();
