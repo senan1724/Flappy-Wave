@@ -153,10 +153,17 @@ const THEMES: [Theme; 3] = [
     },
 ];
 
-const PALETTE: [&str; 9] = [
-    "#ffffff", "#25e2ff", "#ff2fd6", "#8dff4a",
-    "#ffe600", "#ff8a1f", "#ff3355", "#8a5cff", "#0d0d14"
+const PALETTE: [&str; 48] = [
+    "#FFB3B3", "#FFD0A6", "#FFF1A8", "#E4FFAD", "#B7F5C5", "#A8F0E5", "#B5F1FF", "#B9D4FF", "#C7C5FF", "#DEC2FF", "#FFC0EF", "#FFFFFF",
+    "#FF4D4D", "#FF9A3D", "#FFD84D", "#B7F34A", "#4CD977", "#36CFC9", "#4DDCF5", "#5795FF", "#818CF8", "#B06CFF", "#F45BD5", "#A3A3A3",
+    "#F5222D", "#FF7A00", "#FFC400", "#8BD900", "#16A34A", "#00A89D", "#00B8D9", "#2563EB", "#4F46E5", "#8B3DFF", "#D926A9", "#525252",
+    "#8F1018", "#9A3F00", "#8A6500", "#456B00", "#14532D", "#075B57", "#075B7A", "#163B8C", "#292078", "#4C1D95", "#80145E", "#111111",
 ];
+const FAMILIES: [&str; 12] = ["RED", "ORANGE", "YELLOW", "LIME", "GREEN", "TEAL", "CYAN", "BLUE", "INDIGO", "VIOLET", "MAGENTA", "NEUTRAL"];
+const VARIANTS: [&str; 4] = ["LIGHT", "STANDARD", "VIVID", "DARK"];
+fn pal_name(i: usize) -> (&'static str, &'static str) {
+    (FAMILIES[i % 12], VARIANTS[i / 12])
+}
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -315,6 +322,7 @@ struct Game {
     wave_col: usize,
     icon_col: usize,
     icon_face_col: usize,
+    cust_tab: usize,
 }
 
 impl Game {
@@ -343,16 +351,16 @@ impl Game {
         let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
         let theme = ls_get("fw_theme").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(2);
         audio_set_muted(muted);
-                let wave_col = ls_get("fw_wave_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
-        let icon_col = ls_get("fw_icon_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
-        let icon_face_col = ls_get("fw_icon_face_col").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(PALETTE.len() - 1);
+        let wave_col = ls_get("fw_wave48").and_then(|s| s.parse::<usize>().ok()).unwrap_or(11).min(PALETTE.len() - 1);
+        let icon_col = ls_get("fw_icon48").and_then(|s| s.parse::<usize>().ok()).unwrap_or(11).min(PALETTE.len() - 1);
+        let icon_face_col = ls_get("fw_face48").and_then(|s| s.parse::<usize>().ok()).unwrap_or(47).min(PALETTE.len() - 1);
 
         let mut g = Game {
             canvas, ctx,
             cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
             rng,
             state: State::Menu,
-            diff, theme, wave_col, icon_col, icon_face_col, muted, bests,
+            diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -384,11 +392,15 @@ impl Game {
         for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.theme);
         }
-        for i in 0..PALETTE.len() {
-            let _ = el(&format!("wave-{}", i)).class_list().toggle_with_force("active", i == self.wave_col);
-            let _ = el(&format!("icon-{}", i)).class_list().toggle_with_force("active", i == self.icon_col);
-            let _ = el(&format!("face-{}", i)).class_list().toggle_with_force("active", i == self.icon_face_col);
+        for (i, id) in ["tab-wave", "tab-primary", "tab-secondary"].iter().enumerate() {
+            let _ = el(id).class_list().toggle_with_force("active", i == self.cust_tab);
         }
+        let cur = match self.cust_tab { 0 => self.wave_col, 1 => self.icon_col, _ => self.icon_face_col };
+        for i in 0..PALETTE.len() {
+            let _ = el(&format!("pal-{}", i)).class_list().toggle_with_force("active", i == cur);
+        }
+        let (fam, var) = pal_name(cur);
+        txt("pal-readout", &format!("{} · {} · {}", fam, var, PALETTE[cur]));
         let _ = el("prev-trail").set_attribute("stroke", PALETTE[self.wave_col]);
         let _ = el("prev-icon").set_attribute("fill", PALETTE[self.icon_col]);
         let _ = el("prev-face").set_attribute("fill", PALETTE[self.icon_face_col]);
@@ -533,23 +545,19 @@ impl Game {
         audio_sfx("click");
         self.sync_static_ui();
     }
-    fn set_wave_col(&mut self, i: usize) {
-        self.wave_col = i;
-        ls_set("fw_wave_col", &i.to_string());
+    fn set_tab(&mut self, i: usize) {
+        self.cust_tab = i.min(2);
         audio_unlock();
         audio_sfx("click");
         self.sync_static_ui();
     }
-    fn set_icon_col(&mut self, i: usize) {
-        self.icon_col = i;
-        ls_set("fw_icon_col", &i.to_string());
-        audio_unlock();
-        audio_sfx("click");
-        self.sync_static_ui();
-    }
-    fn set_icon_face_col(&mut self, i: usize) {
-        self.icon_face_col = i;
-        ls_set("fw_icon_face_col", &i.to_string());
+    fn set_pal(&mut self, i: usize) {
+        let i = i.min(PALETTE.len() - 1);
+        match self.cust_tab {
+            0 => { self.wave_col = i; ls_set("fw_wave48", &i.to_string()); }
+            1 => { self.icon_col = i; ls_set("fw_icon48", &i.to_string()); }
+            _ => { self.icon_face_col = i; ls_set("fw_face48", &i.to_string()); }
+        }
         audio_unlock();
         audio_sfx("click");
         self.sync_static_ui();
@@ -571,9 +579,9 @@ impl Game {
         self.wave_col = (self.rng.f() * n) as usize;
         self.icon_col = (self.rng.f() * n) as usize;
         self.icon_face_col = (self.rng.f() * n) as usize;
-        ls_set("fw_wave_col", &self.wave_col.to_string());
-        ls_set("fw_icon_col", &self.icon_col.to_string());
-        ls_set("fw_icon_face_col", &self.icon_face_col.to_string());
+        ls_set("fw_wave48", &self.wave_col.to_string());
+        ls_set("fw_icon48", &self.icon_col.to_string());
+        ls_set("fw_face48", &self.icon_face_col.to_string());
         audio_sfx("shard");
         self.sync_static_ui();
     }
@@ -1449,17 +1457,13 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let g = game.clone();
         click(id, move || { g.borrow_mut().set_theme(i); });
     }
-    for i in 0..PALETTE.len() {
+        for (i, id) in ["tab-wave", "tab-primary", "tab-secondary"].iter().enumerate() {
         let g = game.clone();
-        click(&format!("wave-{}", i), move || { g.borrow_mut().set_wave_col(i); });
+        click(id, move || { g.borrow_mut().set_tab(i); });
     }
     for i in 0..PALETTE.len() {
         let g = game.clone();
-        click(&format!("icon-{}", i), move || { g.borrow_mut().set_icon_col(i); });
-    }
-    for i in 0..PALETTE.len() {
-        let g = game.clone();
-        click(&format!("face-{}", i), move || { g.borrow_mut().set_icon_face_col(i); });
+        click(&format!("pal-{}", i), move || { g.borrow_mut().set_pal(i); });
     }
     {
         let g = game.clone();

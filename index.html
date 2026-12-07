@@ -1406,6 +1406,98 @@
         .edit-btn {
             z-index: 5
         }
+
+        .tab-row {
+            display: flex;
+            gap: 4px;
+            border: 2px solid #7a1fd0;
+            background: #0d0d14;
+            padding: 4px;
+            margin: 0 auto 12px;
+            justify-content: center
+        }
+
+        .tab {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #b9a8e8;
+            background: transparent;
+            border: none;
+            padding: 9px 12px;
+            cursor: pointer;
+            transition: color .12s
+        }
+
+        .tab:hover {
+            color: #fff
+        }
+
+        .tab.active {
+            background: #ff2fd6;
+            color: #0d0d14;
+            box-shadow: 2px 2px 0 #000
+        }
+
+        .pal-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 5px;
+            margin: 0 auto 10px;
+            max-width: 420px
+        }
+
+        .pal {
+            width: 100%;
+            aspect-ratio: 1/1;
+            min-height: 16px;
+            border: 2px solid #0d0d14;
+            background: var(--c);
+            padding: 0;
+            cursor: pointer;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 2px 2px 0 #000;
+            transition: transform .1s
+        }
+
+        .pal:hover {
+            transform: translate(-1px, -1px);
+            border-color: #fff;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 3px 3px 0 #000
+        }
+
+        .pal:active {
+            transform: translate(1px, 1px);
+            box-shadow: 0 0 0 #000
+        }
+
+        .pal.active {
+            border: 2px solid #ffe600;
+            box-shadow: 0 0 0 2px #0d0d14, 0 0 10px #ffe600, 2px 2px 0 #000
+        }
+
+        .pal-readout {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #b9a8e8;
+            text-align: center;
+            margin-bottom: 14px;
+            min-height: 12px
+        }
+
+        @media (max-width:680px) {
+            .pal-grid {
+                gap: 3px;
+                max-width: 100%
+            }
+
+            .tab {
+                font-size: 7px;
+                padding: 8px 8px
+            }
+
+            .pal-readout {
+                font-size: 7px
+            }
+        }
     </style>
 </head>
 
@@ -1561,41 +1653,60 @@
                                 stroke="#0d0d14" stroke-width="2" stroke-linejoin="miter" stroke-miterlimit="6" />
                         </g>
                     </svg>
-                    <div class="color-row" role="group" aria-label="Wave color">
-                        <span class="color-label">WAVE</span>
-                        <button id="wave-0" class="swatch active" data-c="0" style="--c:#ffffff"></button>
-                        <button id="wave-1" class="swatch" data-c="1" style="--c:#25e2ff"></button>
-                        <button id="wave-2" class="swatch" data-c="2" style="--c:#ff2fd6"></button>
-                        <button id="wave-3" class="swatch" data-c="3" style="--c:#8dff4a"></button>
-                        <button id="wave-4" class="swatch" data-c="4" style="--c:#ffe600"></button>
-                        <button id="wave-5" class="swatch" data-c="5" style="--c:#ff8a1f"></button>
-                        <button id="wave-6" class="swatch" data-c="6" style="--c:#ff3355"></button>
-                        <button id="wave-7" class="swatch" data-c="7" style="--c:#8a5cff"></button>
-                        <button id="wave-8" class="swatch" data-c="8" style="--c:#0d0d14"></button>
+                    <div class="tab-row" role="tablist" aria-label="Color channel">
+                        <button id="tab-wave" class="tab active" role="tab">WAVE</button>
+                        <button id="tab-primary" class="tab" role="tab">PRIMARY</button>
+                        <button id="tab-secondary" class="tab" role="tab">SECONDARY</button>
                     </div>
-                    <div class="color-row" role="group" aria-label="Icon color">
-                        <span class="color-label">PRIMARY</span>
-                        <button id="icon-0" class="swatch active" data-c="0" style="--c:#ffffff"></button>
-                        <button id="icon-1" class="swatch" data-c="1" style="--c:#25e2ff"></button>
-                        <button id="icon-2" class="swatch" data-c="2" style="--c:#ff2fd6"></button>
-                        <button id="icon-3" class="swatch" data-c="3" style="--c:#8dff4a"></button>
-                        <button id="icon-4" class="swatch" data-c="4" style="--c:#ffe600"></button>
-                        <button id="icon-5" class="swatch" data-c="5" style="--c:#ff8a1f"></button>
-                        <button id="icon-6" class="swatch" data-c="6" style="--c:#ff3355"></button>
-                        <button id="icon-7" class="swatch" data-c="7" style="--c:#8a5cff"></button>
-                        <button id="icon-8" class="swatch" data-c="8" style="--c:#0d0d14"></button>
-                    </div>
-                    <div class="color-row" role="group" aria-label="Face color">
-                        <span class="color-label">SECONDARY</span>
-                        <button id="face-0" class="swatch active" data-c="0" style="--c:#ffffff"></button>
-                        <button id="face-1" class="swatch" data-c="1" style="--c:#25e2ff"></button>
-                        <button id="face-2" class="swatch" data-c="2" style="--c:#ff2fd6"></button>
-                        <button id="face-3" class="swatch" data-c="3" style="--c:#8dff4a"></button>
-                        <button id="face-4" class="swatch" data-c="4" style="--c:#ffe600"></button>
-                        <button id="face-5" class="swatch" data-c="5" style="--c:#ff8a1f"></button>
-                        <button id="face-6" class="swatch" data-c="6" style="--c:#ff3355"></button>
-                        <button id="face-7" class="swatch" data-c="7" style="--c:#8a5cff"></button>
-                        <button id="face-8" class="swatch" data-c="8" style="--c:#0d0d14"></button>
+                    <div class="pal-grid" role="group" aria-label="Color palette">
+                        <button id="pal-0" class="pal" style="--c:#FFB3B3" title="RED · LIGHT"></button>
+                        <button id="pal-1" class="pal" style="--c:#FFD0A6" title="ORANGE · LIGHT"></button>
+                        <button id="pal-2" class="pal" style="--c:#FFF1A8" title="YELLOW · LIGHT"></button>
+                        <button id="pal-3" class="pal" style="--c:#E4FFAD" title="LIME · LIGHT"></button>
+                        <button id="pal-4" class="pal" style="--c:#B7F5C5" title="GREEN · LIGHT"></button>
+                        <button id="pal-5" class="pal" style="--c:#A8F0E5" title="TEAL · LIGHT"></button>
+                        <button id="pal-6" class="pal" style="--c:#B5F1FF" title="CYAN · LIGHT"></button>
+                        <button id="pal-7" class="pal" style="--c:#B9D4FF" title="BLUE · LIGHT"></button>
+                        <button id="pal-8" class="pal" style="--c:#C7C5FF" title="INDIGO · LIGHT"></button>
+                        <button id="pal-9" class="pal" style="--c:#DEC2FF" title="VIOLET · LIGHT"></button>
+                        <button id="pal-10" class="pal" style="--c:#FFC0EF" title="MAGENTA · LIGHT"></button>
+                        <button id="pal-11" class="pal" style="--c:#FFFFFF" title="NEUTRAL · LIGHT"></button>
+                        <button id="pal-12" class="pal" style="--c:#FF4D4D" title="RED · STANDARD"></button>
+                        <button id="pal-13" class="pal" style="--c:#FF9A3D" title="ORANGE · STANDARD"></button>
+                        <button id="pal-14" class="pal" style="--c:#FFD84D" title="YELLOW · STANDARD"></button>
+                        <button id="pal-15" class="pal" style="--c:#B7F34A" title="LIME · STANDARD"></button>
+                        <button id="pal-16" class="pal" style="--c:#4CD977" title="GREEN · STANDARD"></button>
+                        <button id="pal-17" class="pal" style="--c:#36CFC9" title="TEAL · STANDARD"></button>
+                        <button id="pal-18" class="pal" style="--c:#4DDCF5" title="CYAN · STANDARD"></button>
+                        <button id="pal-19" class="pal" style="--c:#5795FF" title="BLUE · STANDARD"></button>
+                        <button id="pal-20" class="pal" style="--c:#818CF8" title="INDIGO · STANDARD"></button>
+                        <button id="pal-21" class="pal" style="--c:#B06CFF" title="VIOLET · STANDARD"></button>
+                        <button id="pal-22" class="pal" style="--c:#F45BD5" title="MAGENTA · STANDARD"></button>
+                        <button id="pal-23" class="pal" style="--c:#A3A3A3" title="NEUTRAL · STANDARD"></button>
+                        <button id="pal-24" class="pal" style="--c:#F5222D" title="RED · VIVID"></button>
+                        <button id="pal-25" class="pal" style="--c:#FF7A00" title="ORANGE · VIVID"></button>
+                        <button id="pal-26" class="pal" style="--c:#FFC400" title="YELLOW · VIVID"></button>
+                        <button id="pal-27" class="pal" style="--c:#8BD900" title="LIME · VIVID"></button>
+                        <button id="pal-28" class="pal" style="--c:#16A34A" title="GREEN · VIVID"></button>
+                        <button id="pal-29" class="pal" style="--c:#00A89D" title="TEAL · VIVID"></button>
+                        <button id="pal-30" class="pal" style="--c:#00B8D9" title="CYAN · VIVID"></button>
+                        <button id="pal-31" class="pal" style="--c:#2563EB" title="BLUE · VIVID"></button>
+                        <button id="pal-32" class="pal" style="--c:#4F46E5" title="INDIGO · VIVID"></button>
+                        <button id="pal-33" class="pal" style="--c:#8B3DFF" title="VIOLET · VIVID"></button>
+                        <button id="pal-34" class="pal" style="--c:#D926A9" title="MAGENTA · VIVID"></button>
+                        <button id="pal-35" class="pal" style="--c:#525252" title="NEUTRAL · VIVID"></button>
+                        <button id="pal-36" class="pal" style="--c:#8F1018" title="RED · DARK"></button>
+                        <button id="pal-37" class="pal" style="--c:#9A3F00" title="ORANGE · DARK"></button>
+                        <button id="pal-38" class="pal" style="--c:#8A6500" title="YELLOW · DARK"></button>
+                        <button id="pal-39" class="pal" style="--c:#456B00" title="LIME · DARK"></button>
+                        <button id="pal-40" class="pal" style="--c:#14532D" title="GREEN · DARK"></button>
+                        <button id="pal-41" class="pal" style="--c:#075B57" title="TEAL · DARK"></button>
+                        <button id="pal-42" class="pal" style="--c:#075B7A" title="CYAN · DARK"></button>
+                        <button id="pal-43" class="pal" style="--c:#163B8C" title="BLUE · DARK"></button>
+                        <button id="pal-44" class="pal" style="--c:#292078" title="INDIGO · DARK"></button>
+                        <button id="pal-45" class="pal" style="--c:#4C1D95" title="VIOLET · DARK"></button>
+                        <button id="pal-46" class="pal" style="--c:#80145E" title="MAGENTA · DARK"></button>
+                        <button id="pal-47" class="pal" style="--c:#111111" title="NEUTRAL · DARK"></button>
                     </div>
                     <div class="row">
                         <button id="btn-back" class="btn primary">BACK</button>
