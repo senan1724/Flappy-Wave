@@ -1,1 +1,0 @@
-/Users/sanannovruzov/Documents/Flappy\ wave/Flappy-Wave/target/debug/flappy-wave-cli: /Users/sanannovruzov/Documents/Flappy\ wave/Flappy-Wave/src/lib.rs /Users/sanannovruzov/Documents/Flappy\ wave/Flappy-Wave/src/main.rs
