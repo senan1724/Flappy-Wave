@@ -330,6 +330,7 @@ struct Game {
     font_pop_big: String,
     perf_ms: f64,
     perf_worst: f64,
+    fps: f64,
     show_perf: bool,
 }
 
@@ -371,7 +372,7 @@ impl Game {
             diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0,
             font_score: String::new(), font_score_pulse: String::new(),
             font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
-            perf_ms: 0.0, perf_worst: 0.0, show_perf: false, muted, bests,
+            perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -1011,8 +1012,13 @@ impl Game {
     // ------------------------------ frame ------------------------------
     fn tick(&mut self, ts: f64) {
         if self.last_ts == 0.0 { self.last_ts = ts; }
-        let dt = ((ts - self.last_ts) / 1000.0).clamp(0.0, 1.0 / 30.0);
+        let raw = (ts - self.last_ts) / 1000.0;
+        let dt = raw.clamp(0.0, 1.0 / 30.0);
         self.last_ts = ts;
+        if raw > 0.0 {
+            let inst = (1.0 / raw).clamp(1.0, 240.0);
+            self.fps += (inst - self.fps) * 0.08;
+        }
         let t0 = js_sys::Date::now();
         self.resize_check();
         match self.state {
@@ -1089,6 +1095,22 @@ impl Game {
             c.set_global_alpha(1.0);
         }
         if self.state != State::Menu { self.draw_hud(c, h); }
+        if self.show_perf { self.draw_fps(c); }
+    }
+
+    fn draw_fps(&self, c: &Ctx) {
+        let u = 1.0 / self.scale;
+        c.set_font(&self.font_small);
+        c.set_text_align("left");
+        c.set_text_baseline("alphabetic");
+        let f = self.fps.round() as i32;
+        let label = format!("FPS {} · {:.1}MS", f, self.perf_ms);
+        let x = self.snap(14.0);
+        let y = self.snap(42.0);
+        fill(c, BLACK);
+        let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
+        fill(c, if f >= 55 { GREEN } else if f >= 30 { AMBER } else { RED });
+        let _ = c.fill_text(&label, x, y);
     }
 
     fn draw_bg(&self, c: &Ctx, h: f64) {
