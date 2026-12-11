@@ -722,23 +722,6 @@ impl Game {
             });
         }
     }
-    fn thrust(&mut self, n: usize) {
-        let px = self.world_x + PX;
-        let py = self.player_y * self.h;
-        let col = PALETTE[self.wave_col];
-        let tan = if self.mini { TAN_M } else { 1.0 };
-        for _ in 0..n {
-            self.particles.push(Particle {
-                x: px - self.size_cur * 0.8,
-                y: py + self.rng.range(-3.0, 3.0),
-                vx: -self.speed_cur * 0.35 + self.rng.range(-30.0, 30.0),
-                vy: self.speed_cur * tan * 0.3 + self.rng.range(-30.0, 30.0),
-                life: self.rng.range(0.15, 0.3), max: 0.3,
-                size: self.rng.range(1.5, 3.0),
-                col, kind: 0, rot: 0.0, vr: 0.0,
-            });
-        }
-    }
 
     fn apply_portal(&mut self, to_mini: bool, px: f64, py: f64) {
         self.mini = to_mini;
@@ -877,8 +860,8 @@ impl Game {
         self.shards.retain(|s| s.x > wx - 160.0);
         let cut = self.trail.iter().take_while(|p| p.0 < wx - 70.0).count();
         if cut > 0 { self.trail.drain(0..cut); }
-        if self.trail.len() > 420 {
-            let n = self.trail.len() - 420;
+        if self.trail.len() > 600 {
+            let n = self.trail.len() - 600;
             self.trail.drain(0..n);
         }
     }
@@ -921,13 +904,21 @@ impl Game {
         self.t += dt;
         self.world_x += 240.0 * dt;
         self.speed_cur = 240.0;
+        let prev_up = self.auto_up;
         if self.player_y > 0.60 { self.auto_up = true; }
         if self.player_y < 0.40 { self.auto_up = false; }
         self.hold = self.auto_up;
         let vy = 240.0 * if self.auto_up { -1.0 } else { 1.0 };
         self.player_y += vy * dt / self.h;
-        self.trail.push((self.world_x + PX, self.player_y, false));
-        if self.auto_up { self.thrust(1); }
+        let px = self.world_x + PX;
+        let corner = self.auto_up != prev_up;
+        let far_enough = match self.trail.last() {
+            Some(lp) => (px - lp.0).abs() >= 3.0,
+            None => true,
+        };
+        if corner || far_enough {
+            self.trail.push((px, self.player_y, false));
+        }
         self.cull();
         self.update_fx(dt);
     }
@@ -999,7 +990,13 @@ impl Game {
                         if ddx * ddx + ddy * ddy < 26.0 * 26.0 { s.taken = true; got += 1; }
                     }
                 }
-                self.trail.push((px, self.player_y, self.mini));
+                let far_enough = match self.trail.last() {
+                    Some(lp) => (px - lp.0).abs() >= 3.0 || lp.2 != self.mini,
+                    None => true,
+                };
+                if far_enough {
+                    self.trail.push((px, self.player_y, self.mini));
+                }
             }
             if died { break; }
             if idx < pending.len() {
@@ -1035,7 +1032,6 @@ impl Game {
             self.ring(px, py, THEMES[self.theme].shard);
         }
         if passed > 0 || got > 0 { self.check_newbest(px); }
-        if hold { self.thrust(1); }
         self.ensure_spawns();
         self.cull();
         self.update_fx(dt);
