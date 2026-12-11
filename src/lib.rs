@@ -898,8 +898,7 @@ impl Game {
         let target = if self.mini { SIZE_M } else { SIZE_N };
         self.size_cur += (target - self.size_cur) * (12.0 * dt).min(1.0);
         let slope = if self.mini { TAN_M } else { 1.0 };
-        let ang_target = if self.hold { -slope.atan() } else { slope.atan() };
-        self.wave_ang += (ang_target - self.wave_ang) * (1.0 - (-16.0 * dt).exp());
+        self.wave_ang = if self.hold { -slope.atan() } else { slope.atan() };
     }
 
     fn update_menu(&mut self, dt: f64) {
