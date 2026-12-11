@@ -332,6 +332,7 @@ struct Game {
     perf_worst: f64,
     fps: f64,
     show_perf: bool,
+    uncapped: bool,
 }
 
 impl Game {
@@ -372,7 +373,7 @@ impl Game {
             diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0,
             font_score: String::new(), font_score_pulse: String::new(),
             font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
-            perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, muted, bests,
+            perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, uncapped: false, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -536,6 +537,21 @@ impl Game {
         self.held_logged = false; self.flips.clear();
         if self.state == State::Playing { self.pause(); }
     }
+    fn kick_pump(&self) {
+        if self.uncapped {
+            PUMP.with(|p| {
+                if let Some(port) = p.borrow().as_ref() {
+                    let _ = port.post_message(&JsValue::UNDEFINED);
+                }
+            });
+        }
+    }
+    fn toggle_uncapped(&mut self) {
+        self.uncapped = !self.uncapped;
+        audio_unlock();
+        audio_sfx("click");
+        if self.uncapped { self.kick_pump(); }
+    }
     fn toggle_mute(&mut self) {
         self.muted = !self.muted;
         audio_unlock();
@@ -639,6 +655,7 @@ impl Game {
             "KeyR" => { if !e.repeat() { self.start_run(); } }
             "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
             "KeyF" => { if !e.repeat() { self.show_perf = !self.show_perf; } }
+            "KeyU" => { if !e.repeat() { self.toggle_uncapped(); } }
             _ => {}
         }
     }
@@ -1016,7 +1033,7 @@ impl Game {
         let dt = raw.clamp(0.0, 1.0 / 30.0);
         self.last_ts = ts;
         if raw > 0.0 {
-            let inst = (1.0 / raw).clamp(1.0, 240.0);
+            let inst = (1.0 / raw).clamp(1.0, 1000.0);
             self.fps += (inst - self.fps) * 0.08;
         }
         let t0 = js_sys::Date::now();
@@ -1104,8 +1121,7 @@ impl Game {
         c.set_text_align("left");
         c.set_text_baseline("alphabetic");
         let f = self.fps.round() as i32;
-        let label = format!("FPS {} · {:.1}MS", f, self.perf_ms);
-        let x = self.snap(14.0);
+        let label = format!("FPS {} · {:.1}MS{}", f, self.perf_ms, if self.uncapped { " · UNC" } else { "" });        let x = self.snap(14.0);
         let y = self.snap(42.0);
         fill(c, BLACK);
         let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
@@ -1485,7 +1501,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
     {
         let g = game.clone();
         listen!(&document, "visibilitychange", web_sys::Event, move |_e: web_sys::Event| {
-            if doc().hidden() { g.borrow_mut().auto_pause(); }
+            if doc().hidden() { g.borrow_mut().auto_pause(); } else { g.borrow().kick_pump(); }
         });
     }
     {
@@ -1571,12 +1587,36 @@ fn wire(game: &Rc<RefCell<Game>>) {
     }
 }
 
+thread_local! {
+    static PUMP: RefCell<Option<web_sys::MessagePort>> = RefCell::new(None);
+}
+
+fn spawn_pump(game: &Rc<RefCell<Game>>) {
+    let chan = web_sys::MessageChannel::new().unwrap();
+    let port1 = chan.port1();
+    let port2 = chan.port2();
+    let g = game.clone();
+    let poster = port2.clone();
+    let cb: Closure<dyn FnMut(web_sys::MessageEvent)> = Closure::new(move |_e: web_sys::MessageEvent| {
+        if doc().hidden() { return; }
+        if !g.borrow().uncapped { return; }
+        let ts = web_sys::window().unwrap().performance().unwrap().now();
+        g.borrow_mut().tick(ts);
+        let _ = poster.post_message(&JsValue::UNDEFINED);
+    });
+    let _ = port1.set_onmessage(Some(cb.as_ref().unchecked_ref()));
+    cb.forget();
+    PUMP.with(|p| *p.borrow_mut() = Some(port2));
+}
+
 fn spawn_loop(game: &Rc<RefCell<Game>>) {
     let f: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
     let f2 = f.clone();
     let g = game.clone();
     *f.borrow_mut() = Some(Closure::new(move |ts: f64| {
-        g.borrow_mut().tick(ts);
+        if !g.borrow().uncapped {
+            g.borrow_mut().tick(ts);
+        }
         let _ = web_sys::window().unwrap()
             .request_animation_frame(f2.borrow().as_ref().unwrap().as_ref().unchecked_ref());
     }));
@@ -1590,4 +1630,5 @@ pub fn start() {
     let game = Rc::new(RefCell::new(Game::new()));
     wire(&game);
     spawn_loop(&game);
+    spawn_pump(&game);
 }

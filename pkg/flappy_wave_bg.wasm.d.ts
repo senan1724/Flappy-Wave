@@ -3,8 +3,9 @@
 export const memory: WebAssembly.Memory;
 export const start: () => void;
 export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___f64______true_: (a: number, b: number, c: number) => void;
-export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___web_sys_4d476b35666131af___features__gen_KeyboardEvent__KeyboardEvent______true_: (a: number, b: number, c: any) => void;
-export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___web_sys_4d476b35666131af___features__gen_KeyboardEvent__KeyboardEvent______true__3: (a: number, b: number, c: any) => void;
+export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___web_sys_2961e716d563456e___features__gen_MessageEvent__MessageEvent______true_: (a: number, b: number, c: any) => void;
+export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___web_sys_2961e716d563456e___features__gen_MessageEvent__MessageEvent______true__3: (a: number, b: number, c: any) => void;
+export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke___web_sys_2961e716d563456e___features__gen_MessageEvent__MessageEvent______true__4: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_e31f2304fb35c19e___convert__closures_____invoke_______true_: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
