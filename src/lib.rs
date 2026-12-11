@@ -323,6 +323,14 @@ struct Game {
     icon_col: usize,
     icon_face_col: usize,
     cust_tab: usize,
+    font_score: String,
+    font_score_pulse: String,
+    font_small: String,
+    font_pop: String,
+    font_pop_big: String,
+    perf_ms: f64,
+    perf_worst: f64,
+    show_perf: bool,
 }
 
 impl Game {
@@ -360,7 +368,10 @@ impl Game {
             cw: 0.0, ch: 0.0, scale: 1.0, h: 540.0,
             rng,
             state: State::Menu,
-            diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0, muted, bests,
+            diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0,
+            font_score: String::new(), font_score_pulse: String::new(),
+            font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
+            perf_ms: 0.0, perf_worst: 0.0, show_perf: false, muted, bests,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -626,6 +637,7 @@ impl Game {
             }
             "KeyR" => { if !e.repeat() { self.start_run(); } }
             "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
+            "KeyF" => { if !e.repeat() { self.show_perf = !self.show_perf; } }
             _ => {}
         }
     }
@@ -856,8 +868,8 @@ impl Game {
             p.life -= dt;
         }
         self.particles.retain(|p| p.life > 0.0);
-        if self.particles.len() > 700 {
-            let n = self.particles.len() - 700;
+        if self.particles.len() > 400 {
+            let n = self.particles.len() - 400;
             self.particles.drain(0..n);
         }
         for p in &mut self.popups { p.t += dt; }
@@ -990,7 +1002,7 @@ impl Game {
             self.ring(px, py, THEMES[self.theme].shard);
         }
         if passed > 0 || got > 0 { self.check_newbest(px); }
-        if hold { self.thrust(2); }
+        if hold { self.thrust(1); }
         self.ensure_spawns();
         self.cull();
         self.update_fx(dt);
@@ -1001,6 +1013,7 @@ impl Game {
         if self.last_ts == 0.0 { self.last_ts = ts; }
         let dt = ((ts - self.last_ts) / 1000.0).clamp(0.0, 1.0 / 30.0);
         self.last_ts = ts;
+        let t0 = js_sys::Date::now();
         self.resize_check();
         match self.state {
             State::Menu => self.update_menu(dt),
@@ -1009,21 +1022,30 @@ impl Game {
             State::Dead => self.update_dead(dt),
         }
         self.render();
+        let ms = js_sys::Date::now() - t0;
+        self.perf_ms += (ms - self.perf_ms) * 0.1;
+        if ms > self.perf_worst { self.perf_worst = ms; } else { self.perf_worst *= 0.995; }
     }
 
-    fn resize_check(&mut self) {
+        fn resize_check(&mut self) {
         let cw = self.canvas.client_width() as f64;
         let ch = self.canvas.client_height() as f64;
         if cw <= 0.0 || ch <= 0.0 { return; }
         if cw != self.cw || ch != self.ch {
             self.cw = cw; self.ch = ch;
-            let pw = (cw / 3.0).round().max(160.0);
-            let ph = (ch / 3.0).round().max(90.0);
+            let pw = (cw / 3.0).round().clamp(160.0, 480.0);
+            let ph = (pw * ch / cw).round().max(60.0);
             self.canvas.set_width(pw as u32);
             self.canvas.set_height(ph as u32);
             self.scale = pw / VIEW_W;
             self.h = ph / self.scale;
             self.ctx.set_image_smoothing_enabled(false);
+            let u = 1.0 / self.scale;
+            self.font_score = format!("{}px 'Press Start 2P', monospace", 16.0 * u);
+            self.font_score_pulse = format!("{}px 'Press Start 2P', monospace", 24.0 * u);
+            self.font_small = format!("{}px 'Press Start 2P', monospace", 8.0 * u);
+            self.font_pop = self.font_small.clone();
+            self.font_pop_big = self.font_score.clone();
         }
     }
 
@@ -1319,8 +1341,7 @@ impl Game {
         for p in &self.popups {
             let k = (p.t / p.dur).clamp(0.0, 1.0);
             let ease = 1.0 - (1.0 - k) * (1.0 - k);
-            let bp = if p.size >= 26.0 { 16.0 } else { 8.0 };
-            c.set_font(&format!("{}px 'Press Start 2P', monospace", bp * u));
+            c.set_font(if p.size >= 26.0 { &self.font_pop_big } else { &self.font_pop });
             c.set_global_alpha((1.0 - k).powf(1.4));
             let x = self.snap(p.x - self.world_x);
             let y = self.snap(p.yf * h - 46.0 * ease);
@@ -1334,8 +1355,7 @@ impl Game {
 
     fn draw_hud(&self, c: &Ctx, h: f64) {
         let u = 1.0 / self.scale;
-        let bp = if self.score_pulse > 0.5 { 24.0 } else { 16.0 };
-        c.set_font(&format!("{}px 'Press Start 2P', monospace", bp * u));
+        c.set_font(if self.score_pulse > 0.5 { &self.font_score_pulse } else { &self.font_score });
         c.set_text_align("center");
         c.set_text_baseline("middle");
         let label = self.score.to_string();
@@ -1344,7 +1364,7 @@ impl Game {
         let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
         fill(c, WHITE);
         let _ = c.fill_text(&label, x, y);
-        c.set_font(&format!("{}px 'Press Start 2P', monospace", 8.0 * u));
+        c.set_font(&self.font_small);
         c.set_text_baseline("alphabetic");
         c.set_text_align("right");
         let m = format!("x{:.2}", self.speed_cur / DIFFS[self.diff].base);
@@ -1359,6 +1379,16 @@ impl Game {
             let _ = c.fill_text("MINI", self.snap(480.0) + 2.0 * u, self.snap(92.0) + 2.0 * u);
             fill(c, THEMES[self.theme].lip_mini);
             let _ = c.fill_text("MINI", self.snap(480.0), self.snap(92.0));
+        }
+        if self.show_perf {
+            c.set_font(&self.font_small);
+            c.set_text_align("left");
+            c.set_text_baseline("alphabetic");
+            let label = format!("MS {:.1} MAX {:.0}", self.perf_ms, self.perf_worst);
+            fill(c, BLACK);
+            let _ = c.fill_text(&label, self.snap(18.0) + 2.0 * u, self.snap(70.0) + 2.0 * u);
+            fill(c, if self.perf_ms > 8.0 { AMBER } else { GREEN });
+            let _ = c.fill_text(&label, self.snap(18.0), self.snap(70.0));
         }
         let _ = h;
     }
