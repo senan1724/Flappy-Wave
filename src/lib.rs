@@ -333,6 +333,8 @@ struct Game {
     fps: f64,
     show_perf: bool,
     uncapped: bool,
+    flip_pop: f64,
+    last_hold: bool,
 }
 
 impl Game {
@@ -374,6 +376,7 @@ impl Game {
             font_score: String::new(), font_score_pulse: String::new(),
             font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
             perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, uncapped: false, muted, bests,
+            flip_pop: 0.0, last_hold: false,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
@@ -464,6 +467,8 @@ impl Game {
         self.popups.clear();
         self.flips.clear();
         self.hold = self.ptr_count > 0 || self.key_hold;
+        self.last_hold = self.hold;
+        self.flip_pop = 0.0;
         self.held_logged = self.hold;
         show("menu", false);
         show("customize", false);
@@ -485,6 +490,8 @@ impl Game {
         self.player_y = 0.5;
         self.auto_up = false;
         self.hold = false;
+        self.last_hold = false;
+        self.flip_pop = 0.0;        
         self.ptr_count = 0;
         self.key_hold = false;
         self.mini = false;
@@ -878,6 +885,14 @@ impl Game {
 
     // ------------------------------ updates ------------------------------
     fn update_fx(&mut self, dt: f64) {
+        if self.state != State::Dead && self.hold != self.last_hold {
+            self.last_hold = self.hold;
+            self.flip_pop = 1.0;
+            let px = self.world_x + PX;
+            let py = self.player_y * self.h;
+            self.burst(px, py, PALETTE[self.wave_col], 4, 140.0);
+        }
+        self.flip_pop = (self.flip_pop - dt * 7.0).max(0.0);
         for p in &mut self.particles {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
@@ -898,7 +913,8 @@ impl Game {
         let target = if self.mini { SIZE_M } else { SIZE_N };
         self.size_cur += (target - self.size_cur) * (12.0 * dt).min(1.0);
         let slope = if self.mini { TAN_M } else { 1.0 };
-        self.wave_ang = if self.hold { -slope.atan() } else { slope.atan() };
+        let ang_target = if self.hold { -slope.atan() } else { slope.atan() };
+        self.wave_ang += (ang_target - self.wave_ang) * (1.0 - (-22.0 * dt).exp());
     }
 
     fn update_menu(&mut self, dt: f64) {
@@ -1311,6 +1327,8 @@ impl Game {
         c.save();
         c.translate(px, py);
         c.rotate(self.wave_ang);
+        let pop = 1.0 + 0.22 * self.flip_pop;
+        c.scale(pop, pop);
         c.set_line_join("miter");
         c.set_miter_limit(6.0);
         c.set_line_width(ow);
