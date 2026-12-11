@@ -331,6 +331,9 @@ struct Game {
     perf_ms: f64,
     perf_worst: f64,
     fps: f64,
+    fps_shown: i32,
+    ms_shown: f64,
+    meter_acc: f64,
     show_perf: bool,
     uncapped: bool,
     flip_pop: f64,
@@ -376,6 +379,7 @@ impl Game {
             font_score: String::new(), font_score_pulse: String::new(),
             font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
             perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, uncapped: false, muted, bests,
+            fps_shown: 60, ms_shown: 0.0, meter_acc: 0.0,
             flip_pop: 0.0, last_hold: false,
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
@@ -1045,7 +1049,8 @@ impl Game {
         self.last_ts = ts;
         if raw > 0.0 {
             let inst = (1.0 / raw).clamp(1.0, 1000.0);
-            self.fps += (inst - self.fps) * 0.08;
+            let a = 1.0 - (-3.0 * raw).exp();
+            self.fps += (inst - self.fps) * a;
         }
         let t0 = js_sys::Date::now();
         self.resize_check();
@@ -1057,8 +1062,15 @@ impl Game {
         }
         self.render();
         let ms = js_sys::Date::now() - t0;
-        self.perf_ms += (ms - self.perf_ms) * 0.1;
-        if ms > self.perf_worst { self.perf_worst = ms; } else { self.perf_worst *= 0.995; }
+        let am = 1.0 - (-3.0 * raw.max(0.0001)).exp();
+        self.perf_ms += (ms - self.perf_ms) * am;
+        if ms > self.perf_worst { self.perf_worst = ms; } else { self.perf_worst *= (-0.7 * raw).exp(); }
+        self.meter_acc += raw;
+        if self.meter_acc >= 0.125 {
+            self.meter_acc = 0.0;
+            self.fps_shown = self.fps.round() as i32;
+            self.ms_shown = self.perf_ms;
+        }
     }
 
         fn resize_check(&mut self) {
@@ -1131,8 +1143,8 @@ impl Game {
         c.set_font(&self.font_small);
         c.set_text_align("left");
         c.set_text_baseline("alphabetic");
-        let f = self.fps.round() as i32;
-        let label = format!("FPS {} · {:.1}MS{}", f, self.perf_ms, if self.uncapped { " · UNC" } else { "" });        let x = self.snap(14.0);
+        let f = self.fps_shown;
+        let label = format!("FPS {} · {:.1}MS{}", f, self.ms_shown, if self.uncapped { " · VSYNC OFF" } else { "" });      let x = self.snap(14.0);
         let y = self.snap(42.0);
         fill(c, BLACK);
         let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
