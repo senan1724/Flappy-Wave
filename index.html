@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
             --bg0: #03040c;
@@ -1498,6 +1499,170 @@
                 font-size: 7px
             }
         }
+
+        .gis-row {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 14px
+        }
+
+        .gis-hint {
+            font: 400 8px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #b9a8e8
+        }
+
+        .who {
+            gap: 7px;
+            padding: 4px 8px;
+            max-width: 230px
+        }
+
+        .who img {
+            width: 18px;
+            height: 18px;
+            border: 1px solid #7a1fd0;
+            image-rendering: pixelated;
+            display: none
+        }
+
+        .who span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 120px
+        }
+
+        .mini-x {
+            background: none;
+            border: none;
+            color: #ff3355;
+            font: 400 10px 'Press Start 2P', monospace;
+            cursor: pointer;
+            padding: 2px 4px
+        }
+
+        .mini-x:hover {
+            color: #fff
+        }
+
+        .edit-btn.lb {
+            left: 12px;
+            right: auto;
+            color: #36cfc9
+        }
+
+        .edit-btn.lb:hover {
+            border-color: #36cfc9
+        }
+
+        .lb-panel {
+            max-width: 640px;
+            width: 95%;
+            max-height: 80vh;
+            overflow: auto
+        }
+
+        .lb-tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 12px;
+            justify-content: center
+        }
+
+        .lb-tabs button {
+            font: 400 9px 'Press Start 2P', monospace;
+            padding: 10px 14px;
+            border: 2px solid #7a1fd0;
+            background: #0d0d14;
+            color: #b9a8e8;
+            cursor: pointer;
+            letter-spacing: 1px
+        }
+
+        .lb-tabs button.active {
+            background: #36cfc9;
+            color: #0d0d14;
+            box-shadow: 2px 2px 0 #000
+        }
+
+        .lb-subtabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+            justify-content: center
+        }
+
+        .lb-subtabs button {
+            font: 400 8px 'Press Start 2P', monospace;
+            padding: 8px 16px;
+            border: 2px solid #7a1fd0;
+            background: #16092b;
+            color: #b9a8e8;
+            cursor: pointer;
+            letter-spacing: 1px
+        }
+
+        .lb-subtabs button.active {
+            background: #ffe600;
+            color: #0d0d14;
+            box-shadow: 2px 2px 0 #000
+        }
+
+        .lb-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 14px
+        }
+
+        .lb-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 14px;
+            background: #0d0d14;
+            border: 2px solid #7a1fd0
+        }
+
+        .lb-row.you {
+            border-color: #ffe600;
+            box-shadow: 0 0 12px rgba(255, 230, 0, .3)
+        }
+
+        .lb-rank {
+            font: 700 12px 'Press Start 2P', monospace;
+            color: #36cfc9;
+            min-width: 30px
+        }
+
+        .lb-name {
+            flex: 1;
+            font: 400 9px 'Press Start 2P', monospace;
+            color: #fff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap
+        }
+
+        .lb-score {
+            font: 700 10px 'Press Start 2P', monospace;
+            color: #ffe600
+        }
+
+        .lb-empty {
+            text-align: center;
+            color: #b9a8e8;
+            font: 400 9px 'Press Start 2P', monospace;
+            padding: 20px;
+            letter-spacing: 1px
+        }
+
+        .menu-panel {
+            padding-bottom: 60px
+        }
     </style>
 </head>
 
@@ -1520,6 +1685,11 @@
             <h1>FLAPPY<span>WAVE</span></h1>
         </div>
         <div class="hdr-right">
+            <div class="chip who hidden" id="who">
+                <img id="who-pic" alt="">
+                <span id="who-name">PLAYER</span>
+                <button id="btn-signout" class="mini-x" aria-label="Sign out" title="Sign out">✕</button>
+            </div>
             <div class="chip best" id="hdr-best-chip" title="Best score">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z" fill="#ffb02e" />
@@ -1593,6 +1763,10 @@
                         <button id="theme-1">BLUE</button>
                         <button id="theme-2">GREEN</button>
                     </div>
+                    <div class="gis-row" id="gis-row">
+                        <span class="gis-hint">SIGN IN TO KEEP YOUR PROFILE</span>
+                        <div id="gis-btn"></div>
+                    </div>
                     <div>
                         <button id="btn-launch" class="btn primary big">
                             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1602,6 +1776,44 @@
                     </div>
                     <div class="menu-stats">
                         <span>BEST<b id="m-best">0</b></span>
+                    </div>
+                    <button id="btn-leaderboard" class="edit-btn lb" aria-label="View leaderboard" title="Leaderboard">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                            <path d="M4 22h16" />
+                            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+                        </svg>
+                    </button>
+                    <button id="btn-customize" class="edit-btn" aria-label="Customize wave colors"
+                        title="Customize wave">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                            <path d="m15 5 4 4" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overlay gone" id="leaderboard" role="dialog" aria-label="Leaderboard">
+                <div class="panel lb-panel">
+                    <h2 class="pause-title">LEADERBOARD</h2>
+                    <div class="lb-tabs" role="tablist">
+                        <button id="lb-diff-0">CHILL</button>
+                        <button id="lb-diff-1" class="active">CLASSIC</button>
+                        <button id="lb-diff-2">TURBO</button>
+                    </div>
+                    <div class="lb-subtabs" role="tablist">
+                        <button id="lb-mode-daily" class="active">DAILY</button>
+                        <button id="lb-mode-alltime">ALL-TIME</button>
+                    </div>
+                    <div class="lb-list" id="lb-list"></div>
+                    <div class="row">
+                        <button id="btn-lb-back" class="btn primary">BACK</button>
                     </div>
                 </div>
             </div>
@@ -1627,14 +1839,6 @@
                         </button>
                         <button id="btn-menu" class="btn">MENU</button>
                     </div>
-                    <button id="btn-customize" class="edit-btn" aria-label="Customize wave colors"
-                        title="Customize wave">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                            <path d="m15 5 4 4" />
-                        </svg>
-                    </button>
                 </div>
             </div>
 
@@ -1745,15 +1949,61 @@
     <noscript>Flappy Wave needs JavaScript (Rust compiled to WebAssembly).</noscript>
 
     <script type="module">
-        import init from './pkg/flappy_wave.js';
+        import init, { fw_google_signin, fw_google_signout } from './pkg/flappy_wave.js';
+        const GOOGLE_CLIENT_ID = "706660119538-vafarg9v8qctml1hkftn9en84tm24e17.apps.googleusercontent.com";
         const boot = document.getElementById('boot');
+        const who = document.getElementById('who');
+        const gisRow = document.getElementById('gis-row');
+        function jwtPayload(jwt) {
+            const bin = atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+            return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+        }
+        function showWho(name, pic) {
+            document.getElementById('who-name').textContent = name;
+            const img = document.getElementById('who-pic');
+            if (pic) { img.src = pic; img.style.display = 'block'; } else { img.style.display = 'none'; }
+            who.classList.remove('hidden');
+            gisRow.classList.add('hidden');
+        }
+        function showSignin() {
+            who.classList.add('hidden');
+            gisRow.classList.remove('hidden');
+            const box = document.getElementById('gis-btn');
+            box.innerHTML = '';
+            if (window.google && window.google.accounts) {
+                google.accounts.id.initialize({
+                    client_id: GOOGLE_CLIENT_ID, callback: (resp) => {
+                        const p = jwtPayload(resp.credential);
+                        const name = p.name || p.email || 'PLAYER';
+                        fw_google_signin(p.sub, name, p.picture || '');
+                        localStorage.setItem('fw_session', JSON.stringify({ sub: p.sub, name, pic: p.picture || '', token: resp.credential }));
+                        showWho(name, p.picture || '');
+                    }
+                });
+                google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'medium', shape: 'square', logo_alignment: 'left' });
+            }
+        }
+        document.getElementById('btn-signout').addEventListener('click', () => {
+            fw_google_signout();
+            localStorage.removeItem('fw_session');
+            if (window.google && window.google.accounts) google.accounts.id.disableAutoSelect();
+            showSignin();
+        });
+        let tries = 0;
+        function waitGIS() {
+            if (window.google && window.google.accounts) { if (!localStorage.getItem('fw_session')) showSignin(); }
+            else if (tries++ < 40) setTimeout(waitGIS, 250);
+        }
         init().then(() => {
             boot.classList.add('done');
+            const s = localStorage.getItem('fw_session');
+            if (s) { try { const o = JSON.parse(s); showWho(o.name, o.pic); } catch (e) { showSignin(); } }
+            waitGIS();
         }).catch(err => {
             console.error(err);
             boot.classList.add('error');
             document.getElementById('boot-msg').innerHTML =
-                'Couldnt load the WebAssembly build. Build it first:<br>' +
+                'Couldn\u2019t load the WebAssembly build. Build it first:<br>' +
                 '<code>wasm-pack build --target web --release</code><br>' +
                 'then serve this folder (e.g. <code>python3 -m http.server 8080</code>) ' +
                 'and open <code>http://localhost:8080</code>.';

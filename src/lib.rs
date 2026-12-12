@@ -63,6 +63,45 @@ extern "C" {
     fn audio_sfx(name: &str);
 }
 
+
+#[wasm_bindgen(inline_js = r#"
+const LB_URL = "https://flappy-wave-lb.senan-novruzov.workers.dev";
+export function lb_submit(diff, score){
+  try {
+    const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
+    if (!s || !s.token) return;
+    fetch(LB_URL + '/submit', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ token: s.token, diff: String(diff), score }) }).catch(()=>{});
+  } catch(e){}
+}
+export function lb_render(diff, mode){
+  const list = document.getElementById('lb-list');
+  if (!list) return;
+  list.innerHTML = '<div class="lb-empty">LOADING…</div>';
+  let me = '';
+  try { me = (JSON.parse(localStorage.getItem('fw_session')||'null')||{}).name || ''; } catch(e){}
+  fetch(LB_URL + '/top?diff=' + diff + '&mode=' + mode)
+    .then(r => r.json())
+    .then(rows => {
+      if (!rows.length) { list.innerHTML = '<div class="lb-empty">NO SCORES YET</div>'; return; }
+      list.innerHTML = '';
+      rows.forEach((r, i) => {
+        const row = document.createElement('div');
+        row.className = 'lb-row' + (r.name === me ? ' you' : '');
+        const rank = document.createElement('span'); rank.className='lb-rank'; rank.textContent = '#' + (i+1);
+        const nm = document.createElement('span'); nm.className='lb-name'; nm.textContent = r.name;
+        const sc = document.createElement('span'); sc.className='lb-score'; sc.textContent = r.total;
+        row.append(rank, nm, sc); list.append(row);
+      });
+    })
+    .catch(() => { list.innerHTML = '<div class="lb-empty">OFFLINE</div>'; });
+}
+"#)]
+extern "C" {
+    fn lb_submit(diff: u32, score: u32);
+    fn lb_render(diff: u32, mode: u32);
+}
+
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -338,6 +377,11 @@ struct Game {
     uncapped: bool,
     flip_pop: f64,
     last_hold: bool,
+    profile_id: String,
+    player_name: String,
+    player_pic: String,
+    lb_diff: usize,
+    lb_mode: usize,
 }
 
 impl Game {
@@ -376,6 +420,8 @@ impl Game {
             rng,
             state: State::Menu,
             diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0,
+            profile_id: String::from("guest"), player_name: String::from("PLAYER"), player_pic: String::new(),
+            lb_diff: 0, lb_mode: 0,
             font_score: String::new(), font_score_pulse: String::new(),
             font_small: String::new(), font_pop: String::new(), font_pop_big: String::new(),
             perf_ms: 0.0, perf_worst: 0.0, show_perf: false, fps: 60.0, uncapped: false, muted, bests,
@@ -396,9 +442,68 @@ impl Game {
             shards: Vec::new(), particles: Vec::new(), popups: Vec::new(),
             shapes,
         };
+        g.profile_id = ls_get("fw_active").unwrap_or_else(|| "guest".into());
+        {
+            let pk = |k: &str| format!("fw_p_{}_{}", g.profile_id, k);
+            g.player_name = ls_get(&pk("name")).unwrap_or_else(|| "PLAYER".into());
+            g.player_pic = ls_get(&pk("pic")).unwrap_or_default();
+        }
         g.sync_static_ui();
         g.sync_pause_btn();
         g
+    }
+
+        fn save_profile(&self) {
+        let id = self.profile_id.clone();
+        let p = |k: &str| format!("fw_p_{}_{}", id, k);
+        ls_set(&p("name"), &self.player_name);
+        ls_set(&p("pic"), &self.player_pic);
+        ls_set(&p("wave"), &self.wave_col.to_string());
+        ls_set(&p("icon"), &self.icon_col.to_string());
+        ls_set(&p("face"), &self.icon_face_col.to_string());
+        ls_set(&p("theme"), &self.theme.to_string());
+        ls_set(&p("b0"), &self.bests[0].to_string());
+        ls_set(&p("b1"), &self.bests[1].to_string());
+        ls_set(&p("b2"), &self.bests[2].to_string());
+    }
+    fn swap_profile(&mut self, id: &str) {
+        self.save_profile();
+        self.profile_id = id.to_string();
+        let p = |k: &str| format!("fw_p_{}_{}", id, k);
+        self.player_name = ls_get(&p("name")).unwrap_or_else(|| "PLAYER".into());
+        self.player_pic = ls_get(&p("pic")).unwrap_or_default();
+        self.wave_col = ls_get(&p("wave")).and_then(|s| s.parse().ok()).unwrap_or(11).min(PALETTE.len() - 1);
+        self.icon_col = ls_get(&p("icon")).and_then(|s| s.parse().ok()).unwrap_or(11).min(PALETTE.len() - 1);
+        self.icon_face_col = ls_get(&p("face")).and_then(|s| s.parse().ok()).unwrap_or(47).min(PALETTE.len() - 1);
+        self.theme = ls_get(&p("theme")).and_then(|s| s.parse().ok()).unwrap_or(0).min(2);
+        self.bests = [
+            ls_get(&p("b0")).and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get(&p("b1")).and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get(&p("b2")).and_then(|s| s.parse().ok()).unwrap_or(0),
+        ];
+        ls_set("fw_wave48", &self.wave_col.to_string());
+        ls_set("fw_icon48", &self.icon_col.to_string());
+        ls_set("fw_face48", &self.icon_face_col.to_string());
+        ls_set("fw_theme", &self.theme.to_string());
+        ls_set("fw_best_0", &self.bests[0].to_string());
+        ls_set("fw_best_1", &self.bests[1].to_string());
+        ls_set("fw_best_2", &self.bests[2].to_string());
+        ls_set("fw_active", id);
+        self.sync_static_ui();
+    }
+    fn sign_in(&mut self, sub: &str, name: &str, pic: &str) {
+        self.swap_profile(sub);
+        self.player_name = name.to_string();
+        self.player_pic = pic.to_string();
+        self.save_profile();
+        audio_unlock();
+        audio_sfx("best");
+        self.sync_static_ui();
+    }
+    fn sign_out(&mut self) {
+        self.swap_profile("guest");
+        audio_sfx("click");
+        self.sync_static_ui();
     }
 
     // ------------------------------ UI sync ------------------------------
@@ -438,6 +543,7 @@ impl Game {
 
     // ------------------------------ transitions ------------------------------
     fn start_run(&mut self) {
+        if self.customize_open() || self.leaderboard_open() { return; }
         audio_unlock();
         audio_music(true);
         audio_sfx("start");
@@ -476,6 +582,7 @@ impl Game {
         self.held_logged = self.hold;
         show("menu", false);
         show("customize", false);
+        show("leaderboard", false);
         show("death", false);
         show("pause", false);
         txt("hdr-best", &self.bests[self.diff].to_string());
@@ -510,6 +617,7 @@ impl Game {
         self.popups.clear();
         show("menu", true);
         show("customize", false);
+        show("leaderboard", false);
         show("death", false);
         show("pause", false);
         self.sync_static_ui();
@@ -582,6 +690,7 @@ impl Game {
         ls_set("fw_theme", &i.to_string());
         audio_unlock();
         audio_sfx("click");
+        self.save_profile();
         self.sync_static_ui();
     }
     fn set_tab(&mut self, i: usize) {
@@ -599,6 +708,7 @@ impl Game {
         }
         audio_unlock();
         audio_sfx("click");
+        self.save_profile();
         self.sync_static_ui();
     }
     fn open_customize(&mut self) {
@@ -613,6 +723,40 @@ impl Game {
         show("customize", false);
         show("menu", true);
     }
+    fn open_leaderboard(&mut self) {
+        audio_unlock();
+        audio_sfx("click");
+        show("menu", false);
+        show("leaderboard", true);
+        self.render_leaderboard();
+    }
+    fn close_leaderboard(&mut self) {
+        audio_sfx("click");
+        show("leaderboard", false);
+        show("menu", true);
+    }
+    fn set_lb_diff(&mut self, i: usize) {
+        self.lb_diff = i.min(2);
+        audio_sfx("click");
+        self.render_leaderboard();
+    }
+    fn set_lb_mode(&mut self, i: usize) {
+        self.lb_mode = i.min(1);
+        audio_sfx("click");
+        self.render_leaderboard();
+    }
+    fn render_leaderboard(&self) {
+        let list_el = el("lb-list");
+        list_el.set_inner_html("");
+        for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2"].iter().enumerate() {
+            let _ = el(id).class_list().toggle_with_force("active", i == self.lb_diff);
+        }
+        for (i, id) in ["lb-mode-daily", "lb-mode-alltime"].iter().enumerate() {
+            let _ = el(id).class_list().toggle_with_force("active", i == self.lb_mode);
+        }
+        let doc = doc();
+        lb_render(self.lb_diff as u32, self.lb_mode as u32);
+    }
     fn shuffle_colors(&mut self) {
         let n = PALETTE.len() as f64;
         self.wave_col = (self.rng.f() * n) as usize;
@@ -622,13 +766,17 @@ impl Game {
         ls_set("fw_icon48", &self.icon_col.to_string());
         ls_set("fw_face48", &self.icon_face_col.to_string());
         audio_sfx("shard");
+        self.save_profile();
         self.sync_static_ui();
     }
     fn customize_open(&self) -> bool {
         !el("customize").class_list().contains("gone")
     }
+    fn leaderboard_open(&self) -> bool {
+        !el("leaderboard").class_list().contains("gone")
+    }
     fn press_action(&mut self) {
-        if self.customize_open() { return; }
+        if self.customize_open() || self.leaderboard_open() { return; }
         match self.state {
             State::Menu => self.start_run(),
             State::Dead if self.dead_t > 0.45 => self.start_run(),
@@ -658,9 +806,15 @@ impl Game {
                 self.press_action();
             }
             "KeyP" => { if !e.repeat() { self.toggle_pause(); } }
-            "Escape" => {
+                "Escape" => {
                 if !e.repeat() {
-                    if self.customize_open() { self.close_customize(); } else { self.toggle_pause(); }
+                    if !el("leaderboard").class_list().contains("gone") {
+                        self.close_leaderboard();
+                    } else if self.customize_open() {
+                        self.close_customize();
+                    } else {
+                        self.toggle_pause();
+                    }
                 }
             }
             "KeyR" => { if !e.repeat() { self.start_run(); } }
@@ -789,6 +943,8 @@ impl Game {
         txt("d-shards", &self.shards_got.to_string());
         txt("hdr-best", &self.bests[self.diff].to_string());
         let _ = el("d-newbest").class_list().toggle_with_force("hidden", !nb);
+        lb_submit(self.diff as u32, self.score);
+        self.save_profile();
         self.sync_pause_btn();
     }
 
@@ -1482,7 +1638,9 @@ fn wire(game: &Rc<RefCell<Game>>) {
         listen!(&arena, "pointerdown", web_sys::Event, move |e: web_sys::Event| {
             let on_btn = e.target()
                 .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-                .and_then(|el| el.closest("button").ok().flatten())
+                .and_then(|el| {
+                    el.closest("button").ok().flatten().or_else(|| el.closest("#gis-row").ok().flatten())
+                })
                 .is_some();
             if on_btn { return; }
             let _ = e.prevent_default();
@@ -1568,6 +1726,22 @@ fn wire(game: &Rc<RefCell<Game>>) {
     }
     {
         let g = game.clone();
+        click("btn-leaderboard", move || { g.borrow_mut().open_leaderboard(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-lb-back", move || { g.borrow_mut().close_leaderboard(); });
+    }
+    for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2"].iter().enumerate() {
+        let g = game.clone();
+        click(id, move || { g.borrow_mut().set_lb_diff(i); });
+    }
+    for (i, id) in ["lb-mode-daily", "lb-mode-alltime"].iter().enumerate() {
+        let g = game.clone();
+        click(id, move || { g.borrow_mut().set_lb_mode(i); });
+    }
+    {
+        let g = game.clone();
         click("btn-shuffle", move || { g.borrow_mut().shuffle_colors(); });
     }
     {
@@ -1614,6 +1788,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
 
 thread_local! {
     static PUMP: RefCell<Option<web_sys::MessagePort>> = RefCell::new(None);
+    static GAME: RefCell<Option<Rc<RefCell<Game>>>> = RefCell::new(None);
 }
 
 fn spawn_pump(game: &Rc<RefCell<Game>>) {
@@ -1653,7 +1828,26 @@ fn spawn_loop(game: &Rc<RefCell<Game>>) {
 pub fn start() {
     console_error_panic_hook::set_once();
     let game = Rc::new(RefCell::new(Game::new()));
+    GAME.with(|g| *g.borrow_mut() = Some(game.clone()));
     wire(&game);
     spawn_loop(&game);
     spawn_pump(&game);
+}
+
+#[wasm_bindgen]
+pub fn fw_google_signin(sub: String, name: String, picture: String) {
+    GAME.with(|g| {
+        if let Some(game) = g.borrow().clone() {
+            game.borrow_mut().sign_in(&sub, &name, &picture);
+        }
+    });
+}
+
+#[wasm_bindgen]
+pub fn fw_google_signout() {
+    GAME.with(|g| {
+        if let Some(game) = g.borrow().clone() {
+            game.borrow_mut().sign_out();
+        }
+    });
 }
