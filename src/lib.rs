@@ -715,7 +715,6 @@ impl Game {
     }
         fn set_name(&mut self, raw: String) {
         let clean: String = raw
-            .to_uppercase()
             .chars()
             .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.'))
             .collect::<String>()
