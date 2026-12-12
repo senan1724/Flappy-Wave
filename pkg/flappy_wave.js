@@ -207,11 +207,11 @@ function __wbg_get_imports() {
             const ret = result;
             return ret;
         },
-        __wbg_lb_render_97aad04a887fd1c5: function(arg0, arg1) {
+        __wbg_lb_render_bce76c1033f5a51c: function(arg0, arg1) {
             lb_render(arg0 >>> 0, arg1 >>> 0);
         },
-        __wbg_lb_submit_b24ec9ba9589f288: function(arg0, arg1) {
-            lb_submit(arg0 >>> 0, arg1 >>> 0);
+        __wbg_lb_submit_f3a449a9197eb080: function(arg0, arg1, arg2, arg3, arg4) {
+            lb_submit(arg0 >>> 0, arg1 >>> 0, arg2 >>> 0, arg3 >>> 0, arg4 >>> 0);
         },
         __wbg_lineTo_91262b25fb37c461: function(arg0, arg1, arg2) {
             arg0.lineTo(arg1, arg2);
