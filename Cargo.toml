@@ -1,6 +1,6 @@
 [package]
 name = "flappy-wave"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Flappy Bird x Geometry Dash wave — Rust + WebAssembly"
 
@@ -22,7 +22,7 @@ console_error_panic_hook = "0.1"
 version = "0.3"
 features = [
   "Window", "Document", "Element", "Node", "Event", "EventTarget",
-  "HtmlElement", "HtmlCanvasElement", "CanvasRenderingContext2d",
+  "HtmlElement", "HtmlInputElement", "HtmlCanvasElement", "CanvasRenderingContext2d",
   "CanvasGradient", "TextMetrics", "KeyboardEvent", "Storage", "DomTokenList",
   "MessageChannel", "MessagePort", "MessageEvent", "Performance",
 ]

@@ -2,8 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, KeyboardEvent};
-
+use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, HtmlInputElement, KeyboardEvent};
 #[wasm_bindgen(inline_js = r#"
 let AC=null,master,musicBus,sfxBus,lp,hatHP,noiseBuf;
 let muted=false,playing=false,timer=null,nextT=0,step=0,inten=0;
@@ -72,12 +71,12 @@ const PALETTE = [
   "#F5222D", "#FF7A00", "#FFC400", "#8BD900", "#16A34A", "#00A89D", "#00B8D9", "#2563EB", "#4F46E5", "#8B3DFF", "#D926A9", "#525252",
   "#8F1018", "#9A3F00", "#8A6500", "#456B00", "#14532D", "#075B57", "#075B7A", "#163B8C", "#292078", "#4C1D95", "#80145E", "#111111"
 ];
-export function lb_submit(diff, score, wave_col, icon_col, face_col){
+export function lb_submit(diff, score, wave_col, icon_col, face_col, name){
   try {
     const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
     if (!s || !s.token) return;
     fetch(LB_URL + '/submit', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ token: s.token, diff: String(diff), score, colors: [wave_col, icon_col, face_col] })
+        body: JSON.stringify({ token: s.token, diff: String(diff), score, colors: [wave_col, icon_col, face_col], name: name })
     }).catch(()=>{});
   } catch(e){}
 }
@@ -85,8 +84,8 @@ export function lb_render(diff, mode){
   const list = document.getElementById('lb-list');
   if (!list) return;
   list.innerHTML = '<div class="lb-empty">LOADING…</div>';
-  let me = '';
-  try { me = (JSON.parse(localStorage.getItem('fw_session')||'null')||{}).name || ''; } catch(e){}
+  let meSub = '';
+  try { meSub = (JSON.parse(localStorage.getItem('fw_session')||'null')||{}).sub || ''; } catch(e){}
   fetch(LB_URL + '/top?diff=' + diff + '&mode=' + mode)
     .then(r => r.json())
     .then(rows => {
@@ -94,7 +93,7 @@ export function lb_render(diff, mode){
       list.innerHTML = '';
       rows.forEach((r, i) => {
         const row = document.createElement('div');
-        row.className = 'lb-row' + (r.name === me ? ' you' : '');
+        row.className = 'lb-row' + (r.sub === meSub ? ' you' : '');
         const rank = document.createElement('span'); rank.className='lb-rank'; rank.textContent = '#' + (i+1);
         const avatar = document.createElement('div');
         avatar.className = 'lb-avatar';
@@ -119,7 +118,7 @@ export function lb_render(diff, mode){
 }
 "##)]
 extern "C" {
-    fn lb_submit(diff: u32, score: u32, wave_col: u32, icon_col: u32, face_col: u32);
+        fn lb_submit(diff: u32, score: u32, wave_col: u32, icon_col: u32, face_col: u32, name: &str);
     fn lb_render(diff: u32, mode: u32);
 }
 
@@ -714,6 +713,25 @@ impl Game {
         self.save_profile();
         self.sync_static_ui();
     }
+        fn set_name(&mut self, raw: String) {
+        let clean: String = raw
+            .to_uppercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.'))
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(16)
+            .collect();
+        let clean = if clean.is_empty() { "PLAYER".to_string() } else { clean };
+        self.player_name = clean;
+        self.save_profile();
+        txt("who-name", &self.player_name);
+        audio_unlock();
+        audio_sfx("click");
+    }
     fn set_tab(&mut self, i: usize) {
         self.cust_tab = i.min(2);
         audio_unlock();
@@ -737,6 +755,9 @@ impl Game {
         audio_sfx("click");
         show("menu", false);
         show("customize", true);
+        if let Ok(inp) = el("name-input").dyn_into::<HtmlInputElement>() {
+            inp.set_value(&self.player_name);
+        }
         self.sync_static_ui();
     }
     fn close_customize(&mut self) {
@@ -808,6 +829,16 @@ impl Game {
     // ------------------------------ input handlers ------------------------------
     fn on_key_down(&mut self, e: KeyboardEvent) {
         let code = e.code();
+        let in_field = e.target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .and_then(|el| el.closest("input, textarea").ok().flatten())
+            .is_some();
+        if in_field {
+            if code == "Escape" {
+                if let Ok(h) = el("name-input").dyn_into::<HtmlElement>() { let _ = h.blur(); }
+            }
+            return;
+        }
         let on_btn = e.target()
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
             .and_then(|el| el.closest("button").ok().flatten())
@@ -964,7 +995,7 @@ impl Game {
         txt("d-shards", &self.shards_got.to_string());
         txt("hdr-best", &self.bests[self.diff].to_string());
         let _ = el("d-newbest").class_list().toggle_with_force("hidden", !nb);
-        lb_submit(self.diff as u32, self.score, self.wave_col as u32, self.icon_col as u32, self.icon_face_col as u32);
+        lb_submit(self.diff as u32, self.score, self.wave_col as u32, self.icon_col as u32, self.icon_face_col as u32, &self.player_name);
         self.save_profile();
         self.sync_pause_btn();
     }
@@ -1660,7 +1691,9 @@ fn wire(game: &Rc<RefCell<Game>>) {
             let on_btn = e.target()
                 .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
                 .and_then(|el| {
-                    el.closest("button").ok().flatten().or_else(|| el.closest("#gis-row").ok().flatten())
+                    el.closest("button").ok().flatten()
+                        .or_else(|| el.closest("#gis-row").ok().flatten())
+                        .or_else(|| el.closest("input, textarea").ok().flatten())
                 })
                 .is_some();
             if on_btn { return; }
@@ -1764,6 +1797,31 @@ fn wire(game: &Rc<RefCell<Game>>) {
     {
         let g = game.clone();
         click("btn-shuffle", move || { g.borrow_mut().shuffle_colors(); });
+    }
+        {
+        let g = game.clone();
+        click("btn-name-save", move || {
+            if let Ok(inp) = el("name-input").dyn_into::<HtmlInputElement>() {
+                let v = inp.value();
+                g.borrow_mut().set_name(v);
+            }
+        });
+    }
+    {
+        let g = game.clone();
+        let inp = el("name-input");
+        let cb: Closure<dyn FnMut(KeyboardEvent)> = Closure::new(move |e: KeyboardEvent| {
+            if e.key() == "Enter" {
+                let _ = e.prevent_default();
+                if let Ok(i) = el("name-input").dyn_into::<HtmlInputElement>() {
+                    let v = i.value();
+                    g.borrow_mut().set_name(v);
+                }
+                if let Ok(h) = el("name-input").dyn_into::<HtmlElement>() { let _ = h.blur(); }
+            }
+        });
+        let _ = inp.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
+        cb.forget();
     }
     {
         let g = game.clone();

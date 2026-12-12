@@ -2,7 +2,7 @@
   "name": "flappy-wave",
   "type": "module",
   "description": "Flappy Bird x Geometry Dash wave — Rust + WebAssembly",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "files": [
     "flappy_wave_bg.wasm",
     "flappy_wave.js",

@@ -1704,6 +1704,39 @@
             width: 100%;
             height: 100%
         }
+
+        .name-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 0 auto 14px
+        }
+
+        .name-input {
+            font: 400 12px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #fff;
+            background: #0d0d14;
+            border: 2px solid #7a1fd0;
+            border-radius: 0;
+            padding: 8px 10px;
+            width: 180px;
+            text-transform: uppercase;
+            -webkit-user-select: text;
+            user-select: text;
+            caret-color: #ffe600
+        }
+
+        .name-input:focus {
+            outline: 2px solid #ffe600;
+            outline-offset: 1px
+        }
+
+        .name-row .btn {
+            padding: 8px 12px;
+            font-size: 9px
+        }
     </style>
 </head>
 
@@ -1898,6 +1931,12 @@
                                 stroke="#0d0d14" stroke-width="2" stroke-linejoin="miter" stroke-miterlimit="6" />
                         </g>
                     </svg>
+                    <div class="name-row">
+                        <span class="color-label">NAME</span>
+                        <input id="name-input" class="name-input" maxlength="16" autocomplete="off" spellcheck="false"
+                            placeholder="PLAYER">
+                        <button id="btn-name-save" class="btn">SET</button>
+                    </div>
                     <div class="tab-row" role="tablist" aria-label="Color channel">
                         <button id="tab-wave" class="tab active" role="tab">WAVE</button>
                         <button id="tab-primary" class="tab" role="tab">PRIMARY</button>
@@ -2038,7 +2077,7 @@
         init().then(() => {
             boot.classList.add('done');
             const s = localStorage.getItem('fw_session');
-            if (s) { try { const o = JSON.parse(s); showWho(o.name, o.pic); } catch (e) { showSignin(); } }
+            if (s) { try { const o = JSON.parse(s); const custom = localStorage.getItem('fw_p_' + o.sub + '_name'); showWho(custom || o.name, o.pic); } catch (e) { showSignin(); } }
             waitGIS();
         }).catch(err => {
             console.error(err);
