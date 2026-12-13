@@ -15,6 +15,14 @@ export function lb_submit(diff, score, wave_col, icon_col, face_col, name){
     }).catch(()=>{});
   } catch(e){}
 }
+export function lb_update(name, wave, icon, face){
+  try {
+    const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
+    if (!s || !s.token) return;
+    fetch(LB_URL + '/update', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ token: s.token, name: name, colors: [wave, icon, face] }) }).catch(()=>{});
+  } catch(e){}
+}
 export function lb_render(diff, mode){
   const list = document.getElementById('lb-list');
   if (!list) return;

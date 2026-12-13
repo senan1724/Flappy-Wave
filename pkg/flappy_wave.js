@@ -1,6 +1,6 @@
 /* @ts-self-types="./flappy_wave.d.ts" */
 import { audio_music, audio_set_muted, audio_sfx } from './snippets/flappy-wave-3ff6a6ae4498f0ff/inline0.js';
-import { lb_render, lb_submit } from './snippets/flappy-wave-3ff6a6ae4498f0ff/inline1.js';
+import { lb_render, lb_submit, lb_update } from './snippets/flappy-wave-3ff6a6ae4498f0ff/inline1.js';
 import * as import1 from "./snippets/flappy-wave-3ff6a6ae4498f0ff/inline0.js"
 import * as import2 from "./snippets/flappy-wave-3ff6a6ae4498f0ff/inline0.js"
 
@@ -224,11 +224,14 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
-        __wbg_lb_render_97612553a319f8b3: function(arg0, arg1) {
+        __wbg_lb_render_e441ef8abec3f4a5: function(arg0, arg1) {
             lb_render(arg0 >>> 0, arg1 >>> 0);
         },
-        __wbg_lb_submit_d93cd6358d67af1c: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
+        __wbg_lb_submit_78299b20536aac8b: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
             lb_submit(arg0 >>> 0, arg1 >>> 0, arg2 >>> 0, arg3 >>> 0, arg4 >>> 0, getStringFromWasm0(arg5, arg6));
+        },
+        __wbg_lb_update_a658d5fcffb57f2e: function(arg0, arg1, arg2, arg3, arg4) {
+            lb_update(getStringFromWasm0(arg0, arg1), arg2 >>> 0, arg3 >>> 0, arg4 >>> 0);
         },
         __wbg_lineTo_91262b25fb37c461: function(arg0, arg1, arg2) {
             arg0.lineTo(arg1, arg2);

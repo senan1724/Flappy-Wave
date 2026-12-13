@@ -80,6 +80,14 @@ export function lb_submit(diff, score, wave_col, icon_col, face_col, name){
     }).catch(()=>{});
   } catch(e){}
 }
+export function lb_update(name, wave, icon, face){
+  try {
+    const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
+    if (!s || !s.token) return;
+    fetch(LB_URL + '/update', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ token: s.token, name: name, colors: [wave, icon, face] }) }).catch(()=>{});
+  } catch(e){}
+}
 export function lb_render(diff, mode){
   const list = document.getElementById('lb-list');
   if (!list) return;
@@ -118,7 +126,8 @@ export function lb_render(diff, mode){
 }
 "##)]
 extern "C" {
-        fn lb_submit(diff: u32, score: u32, wave_col: u32, icon_col: u32, face_col: u32, name: &str);
+    fn lb_submit(diff: u32, score: u32, wave_col: u32, icon_col: u32, face_col: u32, name: &str);
+    fn lb_update(name: &str, wave: u32, icon: u32, face: u32);
     fn lb_render(diff: u32, mode: u32);
 }
 
@@ -713,7 +722,7 @@ impl Game {
         self.save_profile();
         self.sync_static_ui();
     }
-        fn set_name(&mut self, raw: String) {
+    fn set_name(&mut self, raw: String) {
         let clean: String = raw
             .chars()
             .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.'))
@@ -728,8 +737,12 @@ impl Game {
         self.player_name = clean;
         self.save_profile();
         txt("who-name", &self.player_name);
+        self.push_profile_to_board();
         audio_unlock();
         audio_sfx("click");
+    }
+    fn push_profile_to_board(&self) {
+        lb_update(&self.player_name, self.wave_col as u32, self.icon_col as u32, self.icon_face_col as u32);
     }
     fn set_tab(&mut self, i: usize) {
         self.cust_tab = i.min(2);
@@ -746,7 +759,7 @@ impl Game {
         }
         audio_unlock();
         audio_sfx("click");
-        self.save_profile();
+        self.push_profile_to_board();
         self.sync_static_ui();
     }
     fn open_customize(&mut self) {
@@ -807,6 +820,7 @@ impl Game {
         ls_set("fw_icon48", &self.icon_col.to_string());
         ls_set("fw_face48", &self.icon_face_col.to_string());
         audio_sfx("shard");
+        self.push_profile_to_board();
         self.save_profile();
         self.sync_static_ui();
     }
@@ -1722,6 +1736,23 @@ fn wire(game: &Rc<RefCell<Game>>) {
     listen!(&arena, "contextmenu", web_sys::Event, |e: web_sys::Event| {
         let _ = e.prevent_default();
     });
+    listen!(&arena, "selectstart", web_sys::Event, |e: web_sys::Event| {
+        let _ = e.prevent_default();
+    });
+    listen!(&arena, "gesturestart", web_sys::Event, |e: web_sys::Event| {
+        let _ = e.prevent_default();
+    });
+    {
+        let cb: Closure<dyn FnMut(web_sys::Event)> = Closure::new(move |e: web_sys::Event| {
+            let on_ui = e.target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .and_then(|el| el.closest("button, input, textarea, #gis-row").ok().flatten())
+                .is_some();
+            if !on_ui { let _ = e.prevent_default(); }
+        });
+        let _ = arena.add_event_listener_with_callback("touchstart", cb.as_ref().unchecked_ref());
+        cb.forget();
+    }
     {
         let g = game.clone();
         listen!(&win, "keydown", KeyboardEvent, move |e: KeyboardEvent| {
