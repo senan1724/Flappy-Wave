@@ -224,13 +224,13 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
-        __wbg_lb_render_e441ef8abec3f4a5: function(arg0, arg1) {
+        __wbg_lb_render_2878b2a08cfcec3c: function(arg0, arg1) {
             lb_render(arg0 >>> 0, arg1 >>> 0);
         },
-        __wbg_lb_submit_78299b20536aac8b: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
+        __wbg_lb_submit_252d25ab26c17df9: function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
             lb_submit(arg0 >>> 0, arg1 >>> 0, arg2 >>> 0, arg3 >>> 0, arg4 >>> 0, getStringFromWasm0(arg5, arg6));
         },
-        __wbg_lb_update_a658d5fcffb57f2e: function(arg0, arg1, arg2, arg3, arg4) {
+        __wbg_lb_update_0c4727ad9c40e788: function(arg0, arg1, arg2, arg3, arg4) {
             lb_update(getStringFromWasm0(arg0, arg1), arg2 >>> 0, arg3 >>> 0, arg4 >>> 0);
         },
         __wbg_lineTo_91262b25fb37c461: function(arg0, arg1, arg2) {

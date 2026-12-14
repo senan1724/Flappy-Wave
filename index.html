@@ -2064,8 +2064,14 @@
                         const p = jwtPayload(resp.credential);
                         const name = p.name || p.email || 'PLAYER';
                         fw_google_signin(p.sub, name, p.picture || '');
-                        localStorage.setItem('fw_session', JSON.stringify({ sub: p.sub, name, pic: p.picture || '', token: resp.credential }));
+                        localStorage.setItem('fw_session', JSON.stringify({ sub: p.sub, name, pic: p.picture || '', token: resp.credential, exp: p.exp || 0 }));
                         showWho(name, p.picture || '');
+                        if (window.__LB_URL) {
+                            fetch(window.__LB_URL + '/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token: resp.credential }) })
+                                .then(r => r.json())
+                                .then(o => { if (o.sid) { const s = JSON.parse(localStorage.getItem('fw_session') || '{}'); s.sid = o.sid; localStorage.setItem('fw_session', JSON.stringify(s)); } })
+                                .catch(()=>{});
+                        }
                     }
                 });
                 google.accounts.id.renderButton(box, { theme: 'filled_black', size: 'medium', shape: 'square', logo_alignment: 'left' });
@@ -2077,6 +2083,15 @@
             if (window.google && window.google.accounts) google.accounts.id.disableAutoSelect();
             showSignin();
         });
+        function maybeRefresh() {
+            try {
+                const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
+                if (s && s.token && s.exp && s.exp * 1000 < Date.now() + 120000) {
+                    if (window.google && google.accounts) google.accounts.id.prompt();
+                }
+            } catch (e) {}
+        }
+        window.addEventListener('focus', maybeRefresh);
         let tries = 0;
         function waitGIS() {
             if (window.google && window.google.accounts) { if (!localStorage.getItem('fw_session')) showSignin(); }
@@ -2087,6 +2102,7 @@
             const s = localStorage.getItem('fw_session');
             if (s) { try { const o = JSON.parse(s); const custom = localStorage.getItem('fw_p_' + o.sub + '_name'); showWho(custom || o.name, o.pic); } catch (e) { showSignin(); } }
             waitGIS();
+            maybeRefresh();
         }).catch(err => {
             console.error(err);
             boot.classList.add('error');

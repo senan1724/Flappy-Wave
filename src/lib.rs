@@ -65,28 +65,35 @@ extern "C" {
 
 #[wasm_bindgen(inline_js = r##"
 const LB_URL = "https://flappy-wave-lb.senan-novruzov.workers.dev";
+window.__LB_URL = LB_URL;
 const PALETTE = [
   "#FFB3B3", "#FFD0A6", "#FFF1A8", "#E4FFAD", "#B7F5C5", "#A8F0E5", "#B5F1FF", "#B9D4FF", "#C7C5FF", "#DEC2FF", "#FFC0EF", "#FFFFFF",
   "#FF4D4D", "#FF9A3D", "#FFD84D", "#B7F34A", "#4CD977", "#36CFC9", "#4DDCF5", "#5795FF", "#818CF8", "#B06CFF", "#F45BD5", "#A3A3A3",
   "#F5222D", "#FF7A00", "#FFC400", "#8BD900", "#16A34A", "#00A89D", "#00B8D9", "#2563EB", "#4F46E5", "#8B3DFF", "#D926A9", "#525252",
   "#8F1018", "#9A3F00", "#8A6500", "#456B00", "#14532D", "#075B57", "#075B7A", "#163B8C", "#292078", "#4C1D95", "#80145E", "#111111"
 ];
+function withSid(cb){
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('fw_session') || 'null'); } catch(e){}
+  if (!s) return;
+  if (s.sid) { cb(s.sid); return; }
+  if (!s.token) return;
+  fetch(LB_URL + '/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token: s.token }) })
+    .then(r => r.json())
+    .then(o => { if (o.sid) { s.sid = o.sid; localStorage.setItem('fw_session', JSON.stringify(s)); cb(o.sid); } })
+    .catch(()=>{});
+}
 export function lb_submit(diff, score, wave_col, icon_col, face_col, name){
-  try {
-    const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
-    if (!s || !s.token) return;
+  withSid(sid => {
     fetch(LB_URL + '/submit', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ token: s.token, diff: String(diff), score, colors: [wave_col, icon_col, face_col], name: name })
-    }).catch(()=>{});
-  } catch(e){}
+      body: JSON.stringify({ sid, diff: String(diff), score, colors: [wave_col, icon_col, face_col], name }) }).catch(()=>{});
+  });
 }
 export function lb_update(name, wave, icon, face){
-  try {
-    const s = JSON.parse(localStorage.getItem('fw_session') || 'null');
-    if (!s || !s.token) return;
+  withSid(sid => {
     fetch(LB_URL + '/update', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ token: s.token, name: name, colors: [wave, icon, face] }) }).catch(()=>{});
-  } catch(e){}
+      body: JSON.stringify({ sid, name, colors: [wave, icon, face] }) }).catch(()=>{});
+  });
 }
 export function lb_render(diff, mode){
   const list = document.getElementById('lb-list');
