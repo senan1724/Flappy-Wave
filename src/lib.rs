@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -364,8 +365,11 @@ struct Game {
     hold: bool,
     auto_up: bool,
     ptr_count: i32,
-    key_hold: bool,
+    held_keys: HashSet<String>,
     held_logged: bool,
+    show_cps: bool,
+    cps_shown: u32,
+    tap_times: Vec<f64>,
     flips: Vec<(f64, bool)>,
     mini: bool,
     size_cur: f64,
@@ -466,7 +470,8 @@ impl Game {
             t: 0.0, last_ts: 0.0,
             world_x: 0.0, speed_cur: 240.0,
             player_y: 0.5, hold: false, auto_up: false,
-            ptr_count: 0, key_hold: false, held_logged: false, flips: Vec::new(),
+            ptr_count: 0, held_keys: HashSet::new(), held_logged: false, flips: Vec::new(),
+            show_cps: false, cps_shown: 0, tap_times: Vec::new(),
             mini: false, size_cur: SIZE_N, wave_ang: std::f64::consts::FRAC_PI_4,
             mini_left: 0, normal_since: 99, spawned: 0,
             next_spawn_x: 720.0, last_center: 0.5,
@@ -612,7 +617,7 @@ impl Game {
         self.particles.clear();
         self.popups.clear();
         self.flips.clear();
-        self.hold = self.ptr_count > 0 || self.key_hold;
+        self.hold = self.ptr_count > 0 || !self.held_keys.is_empty();
         self.last_hold = self.hold;
         self.flip_pop = 0.0;
         self.held_logged = self.hold;
@@ -640,7 +645,7 @@ impl Game {
         self.last_hold = false;
         self.flip_pop = 0.0;        
         self.ptr_count = 0;
-        self.key_hold = false;
+        self.held_keys.clear();
         self.mini = false;
         self.size_cur = SIZE_N;
         self.speed_cur = 240.0;
@@ -664,7 +669,7 @@ impl Game {
         if self.state != State::Playing { return; }
         self.state = State::Paused;
         self.ptr_count = 0;
-        self.key_hold = false;
+        self.held_keys.clear();
         self.hold = false;
         self.held_logged = false; self.flips.clear();
         audio_music(false);
@@ -688,7 +693,7 @@ impl Game {
     }
     fn auto_pause(&mut self) {
         self.ptr_count = 0;
-        self.key_hold = false;
+        self.held_keys.clear();
         self.held_logged = false; self.flips.clear();
         if self.state == State::Playing { self.pause(); }
     }
@@ -868,7 +873,7 @@ impl Game {
                 if on_btn && code == "Space" { return; }
                 let _ = e.prevent_default();
                 audio_unlock();
-                self.key_hold = true;
+                self.held_keys.insert(code.clone());
                 self.sync_input();
                 if !e.repeat() { self.press_action(); }
             }
@@ -893,23 +898,26 @@ impl Game {
             "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
             "KeyF" => { if !e.repeat() { self.show_perf = !self.show_perf; } }
             "KeyU" => { if !e.repeat() { self.toggle_uncapped(); } }
+            "KeyC" => { if !e.repeat() { self.show_cps = !self.show_cps; } }
             _ => {}
         }
     }
 
     fn on_key_up(&mut self, e: KeyboardEvent) {
         match e.code().as_str() {
-            "Space" | "ArrowUp" | "KeyW" => { self.key_hold = false; self.sync_input(); }
+            "Space" | "ArrowUp" | "KeyW" => { self.held_keys.remove(&e.code()); self.sync_input(); }
             _ => {}
         }
     }
 
     fn sync_input(&mut self) {
-        let h = self.ptr_count > 0 || self.key_hold;
+        let h = self.ptr_count > 0 || !self.held_keys.is_empty();
         if h != self.held_logged {
             self.held_logged = h;
-            self.flips.push((js_sys::Date::now(), h));
+            let now = js_sys::Date::now();
+            self.flips.push((now, h));
             if self.flips.len() > 64 { self.flips.remove(0); }
+            if h { self.tap_times.push(now); }
         }
     }
 
@@ -982,7 +990,7 @@ impl Game {
         self.dead_t = 0.0;
         self.dead_shown = false;
         self.ptr_count = 0;
-        self.key_hold = false;
+        self.held_keys.clear();
         self.hold = false;
         self.shake = 16.0;
         self.flash = 0.55;
@@ -1293,11 +1301,14 @@ impl Game {
         let am = 1.0 - (-3.0 * raw.max(0.0001)).exp();
         self.perf_ms += (ms - self.perf_ms) * am;
         if ms > self.perf_worst { self.perf_worst = ms; } else { self.perf_worst *= (-0.7 * raw).exp(); }
+        let now_ms = js_sys::Date::now();
+        self.tap_times.retain(|t| now_ms - t < 1000.0);
         self.meter_acc += raw;
         if self.meter_acc >= 0.125 {
             self.meter_acc = 0.0;
             self.fps_shown = self.fps.round() as i32;
             self.ms_shown = self.perf_ms;
+            self.cps_shown = self.tap_times.len() as u32;
         }
     }
 
@@ -1364,6 +1375,21 @@ impl Game {
         }
         if self.state != State::Menu { self.draw_hud(c, h); }
         if self.show_perf { self.draw_fps(c); }
+        if self.show_cps { self.draw_cps(c); }
+    }
+
+    fn draw_cps(&self, c: &Ctx) {
+        let u = 1.0 / self.scale;
+        c.set_font(&self.font_small);
+        c.set_text_align("left");
+        c.set_text_baseline("alphabetic");
+        let label = format!("CPS {}", self.cps_shown);
+        let x = self.snap(14.0);
+        let y = self.snap(self.h - 24.0);
+        fill(c, BLACK);
+        let _ = c.fill_text(&label, x + 2.0 * u, y + 2.0 * u);
+        fill(c, if self.cps_shown >= 10 { MAGENTA } else if self.cps_shown >= 6 { AMBER } else { GREEN });
+        let _ = c.fill_text(&label, x, y);
     }
 
     fn draw_fps(&self, c: &Ctx) {
