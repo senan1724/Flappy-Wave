@@ -1745,6 +1745,18 @@
             -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent;
         }
+
+        .diff-row {
+            flex-wrap: wrap;
+            justify-content: center
+        }
+
+        @media (max-width:680px) {
+            .diff-row button {
+                font-size: 7px;
+                padding: 8px 10px
+            }
+        }
     </style>
 </head>
 
@@ -1839,6 +1851,7 @@
                         <button id="diff-chill">CHILL</button>
                         <button id="diff-classic" class="active">CLASSIC</button>
                         <button id="diff-turbo">TURBO</button>
+                        <button id="diff-mini">MINI WAVE</button>
                     </div>
                     <div class="diff-row" role="group" aria-label="Theme">
                         <button id="theme-0" class="active">RED</button>
@@ -1888,6 +1901,7 @@
                         <button id="lb-diff-0">CHILL</button>
                         <button id="lb-diff-1" class="active">CLASSIC</button>
                         <button id="lb-diff-2">TURBO</button>
+                        <button id="lb-diff-3">MINI WAVE</button>
                     </div>
                     <div class="lb-subtabs" role="tablist">
                         <button id="lb-mode-daily" class="active">DAILY</button>
@@ -2067,10 +2081,10 @@
                         localStorage.setItem('fw_session', JSON.stringify({ sub: p.sub, name, pic: p.picture || '', token: resp.credential, exp: p.exp || 0 }));
                         showWho(name, p.picture || '');
                         if (window.__LB_URL) {
-                            fetch(window.__LB_URL + '/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token: resp.credential }) })
+                            fetch(window.__LB_URL + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: resp.credential }) })
                                 .then(r => r.json())
                                 .then(o => { if (o.sid) { const s = JSON.parse(localStorage.getItem('fw_session') || '{}'); s.sid = o.sid; localStorage.setItem('fw_session', JSON.stringify(s)); } })
-                                .catch(()=>{});
+                                .catch(() => { });
                         }
                     }
                 });
@@ -2089,7 +2103,7 @@
                 if (s && s.token && s.exp && s.exp * 1000 < Date.now() + 120000) {
                     if (window.google && google.accounts) google.accounts.id.prompt();
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
         window.addEventListener('focus', maybeRefresh);
         let tries = 0;

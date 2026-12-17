@@ -175,10 +175,11 @@ struct Diff {
     mini: f64,
     cool: u32,
 }
-const DIFFS: [Diff; 3] = [
+const DIFFS: [Diff; 4] = [
     Diff { name: "CHILL",   base: 250.0, gap: 218.0, ramp: 4.0, cap: 150.0, sp: 352.0, mini: 0.0,  cool: 3 },
     Diff { name: "CLASSIC", base: 295.0, gap: 196.0, ramp: 5.0, cap: 185.0, sp: 332.0, mini: 0.22, cool: 3 },
     Diff { name: "TURBO",   base: 345.0, gap: 180.0, ramp: 6.0, cap: 205.0, sp: 316.0, mini: 0.42, cool: 2 },
+    Diff { name: "MINI WAVE", base: 290.0, gap: 200.0, ramp: 4.0, cap: 160.0, sp: 340.0, mini: 0.0, cool: 3 },
 ];
 
 struct Theme {
@@ -356,7 +357,7 @@ struct Game {
     state: State,
     diff: usize,
     muted: bool,
-    bests: [u32; 3],
+    bests: [u32; 4],
     t: f64,
     last_ts: f64,
     world_x: f64,
@@ -445,8 +446,9 @@ impl Game {
             ls_get("fw_best_0").and_then(|s| s.parse().ok()).unwrap_or(0),
             ls_get("fw_best_1").and_then(|s| s.parse().ok()).unwrap_or(0),
             ls_get("fw_best_2").and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get("fw_best_3").and_then(|s| s.parse().ok()).unwrap_or(0),
         ];
-        let diff = ls_get("fw_diff").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).min(2);
+        let diff = ls_get("fw_diff").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).min(3);
         let muted = ls_get("fw_muted").map(|s| s == "1").unwrap_or(false);
         let theme = ls_get("fw_theme").and_then(|s| s.parse::<usize>().ok()).unwrap_or(0).min(2);
         audio_set_muted(muted);
@@ -494,7 +496,7 @@ impl Game {
         g
     }
 
-        fn save_profile(&self) {
+    fn save_profile(&self) {
         let id = self.profile_id.clone();
         let p = |k: &str| format!("fw_p_{}_{}", id, k);
         ls_set(&p("name"), &self.player_name);
@@ -506,6 +508,7 @@ impl Game {
         ls_set(&p("b0"), &self.bests[0].to_string());
         ls_set(&p("b1"), &self.bests[1].to_string());
         ls_set(&p("b2"), &self.bests[2].to_string());
+        ls_set(&p("b3"), &self.bests[3].to_string());
     }
     fn swap_profile(&mut self, id: &str) {
         self.save_profile();
@@ -521,6 +524,7 @@ impl Game {
             ls_get(&p("b0")).and_then(|s| s.parse().ok()).unwrap_or(0),
             ls_get(&p("b1")).and_then(|s| s.parse().ok()).unwrap_or(0),
             ls_get(&p("b2")).and_then(|s| s.parse().ok()).unwrap_or(0),
+            ls_get(&p("b3")).and_then(|s| s.parse().ok()).unwrap_or(0),
         ];
         ls_set("fw_wave48", &self.wave_col.to_string());
         ls_set("fw_icon48", &self.icon_col.to_string());
@@ -552,7 +556,7 @@ impl Game {
         txt("hdr-best", &self.bests[self.diff].to_string());
         txt("hdr-diff", DIFFS[self.diff].name);
         txt("m-best", &self.bests[self.diff].to_string());
-        for (i, id) in ["diff-chill", "diff-classic", "diff-turbo"].iter().enumerate() {
+        for (i, id) in ["diff-chill", "diff-classic", "diff-turbo", "diff-mini"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.diff);
         }
         for (i, id) in ["theme-0", "theme-1", "theme-2"].iter().enumerate() {
@@ -592,9 +596,9 @@ impl Game {
         self.state = State::Playing;
         self.world_x = 0.0;
         self.player_y = 0.5;
-        self.mini = false;
-        self.size_cur = SIZE_N;
-        self.wave_ang = std::f64::consts::FRAC_PI_4;
+        self.mini = self.diff == 3;
+        self.size_cur = if self.mini { SIZE_M } else { SIZE_N };
+        self.wave_ang = if self.mini { TAN_M.atan() } else { std::f64::consts::FRAC_PI_4 };
         self.mini_left = 0;
         self.normal_since = 99;
         self.spawned = 0;
@@ -802,7 +806,7 @@ impl Game {
         show("menu", true);
     }
     fn set_lb_diff(&mut self, i: usize) {
-        self.lb_diff = i.min(2);
+        self.lb_diff = i.min(3);
         audio_sfx("click");
         self.render_leaderboard();
     }
@@ -814,7 +818,7 @@ impl Game {
     fn render_leaderboard(&self) {
         let list_el = el("lb-list");
         list_el.set_inner_html("");
-        for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2"].iter().enumerate() {
+        for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2", "lb-diff-3"].iter().enumerate() {
             let _ = el(id).class_list().toggle_with_force("active", i == self.lb_diff);
         }
         for (i, id) in ["lb-mode-daily", "lb-mode-alltime"].iter().enumerate() {
@@ -1053,7 +1057,8 @@ impl Game {
                 let sp0 = self.spacing(false);
                 self.portals.push(Portal { x: x - sp0 * 0.55, to_mini: true, done: false });
             }
-            let mini = self.mini_left > 0;
+            let section = self.mini_left > 0;
+            let mini = section || self.diff == 3;
             let warm = if self.spawned < 3 { 28.0 } else { 0.0 };
             let tight = !mini && self.spawned > 5 && self.rng.chance(0.18);
             let gap = (self.gap_for(mini) * if tight { 0.62 } else { 1.0 } + warm).min(self.h * 0.6);            let sp = self.spacing(mini);
@@ -1073,7 +1078,7 @@ impl Game {
                 self.shards.push(Shard { x: x + GATE_W * 0.5, y: c, taken: false });
             }
             self.spawned += 1;
-            if mini {
+            if section {
                 self.mini_left -= 1;
                 self.normal_since = 0;
                 if self.mini_left == 0 {
@@ -1849,7 +1854,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let g = game.clone();
         click("btn-lb-back", move || { g.borrow_mut().close_leaderboard(); });
     }
-    for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2"].iter().enumerate() {
+    for (i, id) in ["lb-diff-0", "lb-diff-1", "lb-diff-2", "lb-diff-3"].iter().enumerate() {
         let g = game.clone();
         click(id, move || { g.borrow_mut().set_lb_diff(i); });
     }
@@ -1922,7 +1927,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let g = game.clone();
         click("btn-restart", move || { g.borrow_mut().start_run(); });
     }
-    for (i, id) in ["diff-chill", "diff-classic", "diff-turbo"].iter().enumerate() {
+    for (i, id) in ["diff-chill", "diff-classic", "diff-turbo", "diff-mini"].iter().enumerate() {
         let g = game.clone();
         click(id, move || { g.borrow_mut().set_diff(i); });
     }
