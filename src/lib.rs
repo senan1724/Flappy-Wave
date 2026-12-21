@@ -242,6 +242,63 @@ fn pal_name(i: usize) -> (&'static str, &'static str) {
     (FAMILIES[i % 12], VARIANTS[i / 12])
 }
 
+#[derive(Clone)]
+struct Binds {
+    hold: [String; 3],
+    pause: String, restart: String, mute: String,
+    fps: String, vsync: String, cps: String, confirm: String,
+}
+impl Binds {
+    fn default() -> Self {
+        Binds {
+            hold: ["Space".into(), "ArrowUp".into(), "KeyW".into()],
+            pause: "KeyP".into(), restart: "KeyR".into(), mute: "KeyM".into(),
+            fps: "KeyF".into(), vsync: "KeyU".into(), cps: "KeyC".into(), confirm: "Enter".into(),
+        }
+    }
+    fn load() -> Self {
+        let mut b = Binds::default();
+        if let Some(v) = ls_get("fw_k_hold0") { b.hold[0] = v; }
+        if let Some(v) = ls_get("fw_k_hold1") { b.hold[1] = v; }
+        if let Some(v) = ls_get("fw_k_hold2") { b.hold[2] = v; }
+        if let Some(v) = ls_get("fw_k_pause") { b.pause = v; }
+        if let Some(v) = ls_get("fw_k_restart") { b.restart = v; }
+        if let Some(v) = ls_get("fw_k_mute") { b.mute = v; }
+        if let Some(v) = ls_get("fw_k_fps") { b.fps = v; }
+        if let Some(v) = ls_get("fw_k_vsync") { b.vsync = v; }
+        if let Some(v) = ls_get("fw_k_cps") { b.cps = v; }
+        if let Some(v) = ls_get("fw_k_confirm") { b.confirm = v; }
+        b
+    }
+    fn save(&self) {
+        ls_set("fw_k_hold0", &self.hold[0]);
+        ls_set("fw_k_hold1", &self.hold[1]);
+        ls_set("fw_k_hold2", &self.hold[2]);
+        ls_set("fw_k_pause", &self.pause);
+        ls_set("fw_k_restart", &self.restart);
+        ls_set("fw_k_mute", &self.mute);
+        ls_set("fw_k_fps", &self.fps);
+        ls_set("fw_k_vsync", &self.vsync);
+        ls_set("fw_k_cps", &self.cps);
+        ls_set("fw_k_confirm", &self.confirm);
+    }
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Rebind { Hold(usize), Pause, Restart, Mute, Fps, Vsync, Cps, Confirm }
+fn key_label(code: &str) -> String {
+    match code {
+        "Space" => "SPACE".into(), "Enter" => "ENTER".into(), "Escape" => "ESC".into(),
+        "ArrowUp" => "UP".into(), "ArrowDown" => "DOWN".into(),
+        "ArrowLeft" => "LEFT".into(), "ArrowRight" => "RIGHT".into(),
+        "ShiftLeft" => "L-SHIFT".into(), "ShiftRight" => "R-SHIFT".into(),
+        "ControlLeft" => "L-CTRL".into(), "ControlRight" => "R-CTRL".into(),
+        "Tab" => "TAB".into(), "Backspace" => "BKSP".into(),
+        c if c.starts_with("Key") => c[3..].to_string(),
+        c if c.starts_with("Digit") => c[5..].to_string(),
+        c => c.to_uppercase(),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
@@ -403,6 +460,8 @@ struct Game {
     icon_col: usize,
     icon_face_col: usize,
     cust_tab: usize,
+    binds: Binds,
+    rebind: Option<Rebind>,
     font_score: String,
     font_score_pulse: String,
     font_small: String,
@@ -462,6 +521,7 @@ impl Game {
             rng,
             state: State::Menu,
             diff, theme, wave_col, icon_col, icon_face_col, cust_tab: 0,
+            binds: Binds::load(), rebind: None,
             profile_id: String::from("guest"), player_name: String::from("PLAYER"), player_pic: String::new(),
             lb_diff: 0, lb_mode: 0,
             font_score: String::new(), font_score_pulse: String::new(),
@@ -588,7 +648,7 @@ impl Game {
 
     // ------------------------------ transitions ------------------------------
     fn start_run(&mut self) {
-        if self.customize_open() || self.leaderboard_open() { return; }
+        if self.customize_open() || self.leaderboard_open() || self.settings_open() || self.keybinds_open() { return; }
         audio_unlock();
         audio_music(true);
         audio_sfx("start");
@@ -628,6 +688,8 @@ impl Game {
         show("menu", false);
         show("customize", false);
         show("leaderboard", false);
+        show("settings", false);
+        show("keybinds", false);
         show("death", false);
         show("pause", false);
         txt("hdr-best", &self.bests[self.diff].to_string());
@@ -663,6 +725,8 @@ impl Game {
         show("menu", true);
         show("customize", false);
         show("leaderboard", false);
+        show("settings", false);
+        show("keybinds", false);
         show("death", false);
         show("pause", false);
         self.sync_static_ui();
@@ -737,6 +801,63 @@ impl Game {
         audio_sfx("click");
         self.save_profile();
         self.sync_static_ui();
+    }
+    fn settings_open(&self) -> bool { !el("settings").class_list().contains("gone") }
+    fn keybinds_open(&self) -> bool { !el("keybinds").class_list().contains("gone") }
+    fn open_settings(&mut self) {
+        audio_unlock(); audio_sfx("click");
+        show("menu", false); show("settings", true);
+        self.sync_settings_ui();
+    }
+    fn close_settings(&mut self) {
+        audio_sfx("click");
+        show("settings", false); show("menu", true);
+    }
+    fn open_keybinds(&mut self) {
+        audio_sfx("click");
+        show("settings", false); show("keybinds", true);
+        self.rebind = None; self.sync_keybinds_ui();
+    }
+    fn close_keybinds(&mut self) {
+        audio_sfx("click"); self.rebind = None;
+        show("keybinds", false); show("settings", true);
+        self.sync_settings_ui();
+    }
+    fn start_rebind(&mut self, t: Rebind) {
+        self.rebind = Some(t); audio_sfx("click"); self.sync_keybinds_ui();
+    }
+    fn toggle_perf(&mut self) { self.show_perf = !self.show_perf; audio_sfx("click"); self.sync_settings_ui(); }
+    fn toggle_cps(&mut self) { self.show_cps = !self.show_cps; audio_sfx("click"); self.sync_settings_ui(); }
+    fn toggle_vsync(&mut self) { self.toggle_uncapped(); self.sync_settings_ui(); }
+    fn sync_settings_ui(&self) {
+        let set = |id: &str, on: bool| {
+            let b = el(id);
+            let _ = b.class_list().toggle_with_force("active", on);
+            b.set_text_content(Some(if on { "ON" } else { "OFF" }));
+        };
+        set("set-fps", self.show_perf);
+        set("set-vsync", !self.uncapped);
+        set("set-cps", self.show_cps);
+    }
+    fn sync_keybinds_ui(&self) {
+        let rows: [(&str, Rebind, String); 10] = [
+            ("kb-hold0", Rebind::Hold(0), self.binds.hold[0].clone()),
+            ("kb-hold1", Rebind::Hold(1), self.binds.hold[1].clone()),
+            ("kb-hold2", Rebind::Hold(2), self.binds.hold[2].clone()),
+            ("kb-pause", Rebind::Pause, self.binds.pause.clone()),
+            ("kb-restart", Rebind::Restart, self.binds.restart.clone()),
+            ("kb-mute", Rebind::Mute, self.binds.mute.clone()),
+            ("kb-fps", Rebind::Fps, self.binds.fps.clone()),
+            ("kb-vsync", Rebind::Vsync, self.binds.vsync.clone()),
+            ("kb-cps", Rebind::Cps, self.binds.cps.clone()),
+            ("kb-confirm", Rebind::Confirm, self.binds.confirm.clone()),
+        ];
+        for (id, target, code) in rows {
+            let listening = self.rebind == Some(target);
+            let label = if listening { "PRESS KEY…".to_string() } else { key_label(&code) };
+            el(id).set_text_content(Some(&label));
+            let _ = el(id).class_list().toggle_with_force("listening", listening);
+        }
     }
     fn set_name(&mut self, raw: String) {
         let clean: String = raw
@@ -847,7 +968,7 @@ impl Game {
         !el("leaderboard").class_list().contains("gone")
     }
     fn press_action(&mut self) {
-        if self.customize_open() || self.leaderboard_open() { return; }
+        if self.customize_open() || self.leaderboard_open() || self.settings_open() || self.keybinds_open() { return; }
         match self.state {
             State::Menu => self.start_run(),
             State::Dead if self.dead_t > 0.45 => self.start_run(),
@@ -868,49 +989,63 @@ impl Game {
             }
             return;
         }
+        if let Some(target) = self.rebind {
+            let _ = e.prevent_default();
+            if code != "Escape" {
+                match target {
+                    Rebind::Hold(i) => self.binds.hold[i] = code.clone(),
+                    Rebind::Pause => self.binds.pause = code.clone(),
+                    Rebind::Restart => self.binds.restart = code.clone(),
+                    Rebind::Mute => self.binds.mute = code.clone(),
+                    Rebind::Fps => self.binds.fps = code.clone(),
+                    Rebind::Vsync => self.binds.vsync = code.clone(),
+                    Rebind::Cps => self.binds.cps = code.clone(),
+                    Rebind::Confirm => self.binds.confirm = code.clone(),
+                }
+                self.binds.save();
+            }
+            self.rebind = None;
+            self.sync_keybinds_ui();
+            audio_sfx("click");
+            return;
+        }
         let on_btn = e.target()
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-            .and_then(|el| el.closest("button").ok().flatten())
+            .and_then(|el| el.closest("button, a").ok().flatten())
             .is_some();
-        match code.as_str() {
-            "Space" | "ArrowUp" | "KeyW" => {
-                if on_btn && code == "Space" { return; }
-                let _ = e.prevent_default();
-                audio_unlock();
-                self.held_keys.insert(code.clone());
-                self.sync_input();
-                if !e.repeat() { self.press_action(); }
-            }
-            "Enter" => {
-                if on_btn { return; }
-                audio_unlock();
-                self.press_action();
-            }
-            "KeyP" => { if !e.repeat() { self.toggle_pause(); } }
-                "Escape" => {
-                if !e.repeat() {
-                    if !el("leaderboard").class_list().contains("gone") {
-                        self.close_leaderboard();
-                    } else if self.customize_open() {
-                        self.close_customize();
-                    } else {
-                        self.toggle_pause();
-                    }
-                }
-            }
-            "KeyR" => { if !e.repeat() { self.start_run(); } }
-            "KeyM" => { if !e.repeat() { self.toggle_mute(); } }
-            "KeyF" => { if !e.repeat() { self.show_perf = !self.show_perf; } }
-            "KeyU" => { if !e.repeat() { self.toggle_uncapped(); } }
-            "KeyC" => { if !e.repeat() { self.show_cps = !self.show_cps; } }
-            _ => {}
+        if self.binds.hold.iter().any(|k| *k == code) {
+            if on_btn && code == "Space" { return; }
+            let _ = e.prevent_default();
+            audio_unlock();
+            self.held_keys.insert(code.clone());
+            self.sync_input();
+            if !e.repeat() { self.press_action(); }
+            return;
         }
+        if code == self.binds.confirm { if on_btn { return; } audio_unlock(); self.press_action(); return; }
+        if code == "Escape" {
+            if !e.repeat() {
+                if self.keybinds_open() { self.close_keybinds(); }
+                else if self.settings_open() { self.close_settings(); }
+                else if !el("leaderboard").class_list().contains("gone") { self.close_leaderboard(); }
+                else if self.customize_open() { self.close_customize(); }
+                else { self.toggle_pause(); }
+            }
+            return;
+        }
+        if code == self.binds.pause { if !e.repeat() { self.toggle_pause(); } return; }
+        if code == self.binds.restart { if !e.repeat() { self.start_run(); } return; }
+        if code == self.binds.mute { if !e.repeat() { self.toggle_mute(); } return; }
+        if code == self.binds.fps { if !e.repeat() { self.toggle_perf(); } return; }
+        if code == self.binds.vsync { if !e.repeat() { self.toggle_vsync(); } return; }
+        if code == self.binds.cps { if !e.repeat() { self.toggle_cps(); } return; }
     }
 
     fn on_key_up(&mut self, e: KeyboardEvent) {
-        match e.code().as_str() {
-            "Space" | "ArrowUp" | "KeyW" => { self.held_keys.remove(&e.code()); self.sync_input(); }
-            _ => {}
+        let code = e.code();
+        if self.binds.hold.iter().any(|k| *k == code) {
+            self.held_keys.remove(&code);
+            self.sync_input();
         }
     }
 
@@ -1745,6 +1880,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
                     el.closest("button").ok().flatten()
                         .or_else(|| el.closest("#gis-row").ok().flatten())
                         .or_else(|| el.closest("input, textarea").ok().flatten())
+                        .or_else(|| el.closest("a").ok().flatten())
                 })
                 .is_some();
             if on_btn { return; }
@@ -1784,7 +1920,7 @@ fn wire(game: &Rc<RefCell<Game>>) {
         let cb: Closure<dyn FnMut(web_sys::Event)> = Closure::new(move |e: web_sys::Event| {
             let on_ui = e.target()
                 .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-                .and_then(|el| el.closest("button, input, textarea, #gis-row").ok().flatten())
+                .and_then(|el| el.closest("button, a, input, textarea, #gis-row").ok().flatten())
                 .is_some();
             if !on_ui { let _ = e.prevent_default(); }
         });
@@ -1849,6 +1985,42 @@ fn wire(game: &Rc<RefCell<Game>>) {
     {
         let g = game.clone();
         click("btn-leaderboard", move || { g.borrow_mut().open_leaderboard(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-settings", move || { g.borrow_mut().open_settings(); });
+    }
+    {
+        let g = game.clone();
+        click("set-fps", move || { g.borrow_mut().toggle_perf(); });
+    }
+    {
+        let g = game.clone();
+        click("set-vsync", move || { g.borrow_mut().toggle_vsync(); });
+    }
+    {
+        let g = game.clone();
+        click("set-cps", move || { g.borrow_mut().toggle_cps(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-keybinds", move || { g.borrow_mut().open_keybinds(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-set-back", move || { g.borrow_mut().close_settings(); });
+    }
+    {
+        let g = game.clone();
+        click("btn-kb-back", move || { g.borrow_mut().close_keybinds(); });
+    }
+    for (id, t) in [
+        ("kb-hold0", Rebind::Hold(0)), ("kb-hold1", Rebind::Hold(1)), ("kb-hold2", Rebind::Hold(2)),
+        ("kb-pause", Rebind::Pause), ("kb-restart", Rebind::Restart), ("kb-mute", Rebind::Mute),
+        ("kb-fps", Rebind::Fps), ("kb-vsync", Rebind::Vsync), ("kb-cps", Rebind::Cps), ("kb-confirm", Rebind::Confirm),
+    ] {
+        let g = game.clone();
+        click(id, move || { g.borrow_mut().start_rebind(t); });
     }
     {
         let g = game.clone();

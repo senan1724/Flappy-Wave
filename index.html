@@ -1757,6 +1757,97 @@
                 padding: 8px 10px
             }
         }
+
+        .edit-btn.dc {
+            left: 60px;
+            right: auto;
+            color: #5865F2;
+            text-decoration: none
+        }
+
+        .edit-btn.dc:hover {
+            border-color: #5865F2;
+            color: #7280ff
+        }
+
+        @media (max-width:680px) {
+            .edit-btn.dc {
+                left: 56px
+            }
+        }
+
+        .edit-btn.set {
+            left: 12px;
+            top: 12px;
+            bottom: auto;
+            right: auto;
+            color: #b9a8e8
+        }
+
+        .edit-btn.set:hover {
+            border-color: #b9a8e8;
+            color: #fff
+        }
+
+        .set-row,
+        .kb-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            border: 2px solid #7a1fd0;
+            background: #0d0d14;
+            padding: 10px 14px;
+            margin: 0 auto 8px;
+            max-width: 420px
+        }
+
+        .set-label,
+        .kb-label {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #b9a8e8
+        }
+
+        .btn.toggle {
+            min-width: 64px;
+            padding: 8px 10px;
+            font-size: 9px
+        }
+
+        .btn.toggle.active {
+            background: #aaff00;
+            color: #0d0d14;
+            border-color: #0d0d14
+        }
+
+        .kb-key {
+            font: 400 9px 'Press Start 2P', monospace;
+            letter-spacing: 1px;
+            color: #fff;
+            background: #2a1650;
+            border: 2px solid #7a1fd0;
+            padding: 8px 12px;
+            cursor: pointer;
+            min-width: 96px;
+            box-shadow: 2px 2px 0 #000
+        }
+
+        .kb-key:hover {
+            border-color: #ffe600
+        }
+
+        .kb-key.listening {
+            background: #ffe600;
+            color: #0d0d14;
+            border-color: #0d0d14
+        }
+
+        .kb-hint {
+            font: 400 14px 'VT323', monospace;
+            color: #b9a8e8;
+            margin-top: 10px
+        }
     </style>
 </head>
 
@@ -1872,6 +1963,14 @@
                     <div class="menu-stats">
                         <span>BEST<b id="m-best">0</b></span>
                     </div>
+                    <button id="btn-settings" class="edit-btn set" aria-label="Settings" title="Settings">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path
+                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                        </svg>
+                    </button>
                     <button id="btn-leaderboard" class="edit-btn lb" aria-label="View leaderboard" title="Leaderboard">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round">
@@ -1883,6 +1982,13 @@
                             <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
                         </svg>
                     </button>
+                    <a id="btn-discord" class="edit-btn dc" href="https://discord.gg/uMXJ3gAyg5" target="_blank"
+                        rel="noopener noreferrer" aria-label="Join the Discord" title="Discord">
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path
+                                d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
+                        </svg>
+                    </a>
                     <button id="btn-customize" class="edit-btn" aria-label="Customize wave colors"
                         title="Customize wave">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1910,6 +2016,50 @@
                     <div class="lb-list" id="lb-list"></div>
                     <div class="row">
                         <button id="btn-lb-back" class="btn primary">BACK</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overlay gone" id="settings" role="dialog" aria-label="Settings">
+                <div class="panel">
+                    <h2 class="pause-title">SETTINGS</h2>
+                    <div class="set-row"><span class="set-label">FPS COUNTER</span><button id="set-fps"
+                            class="btn toggle">OFF</button></div>
+                    <div class="set-row"><span class="set-label">VSYNC</span><button id="set-vsync"
+                            class="btn toggle active">ON</button></div>
+                    <div class="set-row"><span class="set-label">CPS COUNTER</span><button id="set-cps"
+                            class="btn toggle">OFF</button></div>
+                    <div class="row" style="margin-top:14px">
+                        <button id="btn-keybinds" class="btn">KEYBINDS</button>
+                        <button id="btn-set-back" class="btn primary">BACK</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overlay gone" id="keybinds" role="dialog" aria-label="Keybinds">
+                <div class="panel">
+                    <h2 class="pause-title">KEYBINDS</h2>
+                    <div class="kb-row"><span class="kb-label">CLIMB 1</span><button id="kb-hold0"
+                            class="kb-key">SPACE</button></div>
+                    <div class="kb-row"><span class="kb-label">CLIMB 2</span><button id="kb-hold1"
+                            class="kb-key">UP</button></div>
+                    <div class="kb-row"><span class="kb-label">CLIMB 3</span><button id="kb-hold2"
+                            class="kb-key">W</button></div>
+                    <div class="kb-row"><span class="kb-label">PAUSE</span><button id="kb-pause"
+                            class="kb-key">P</button></div>
+                    <div class="kb-row"><span class="kb-label">RESTART</span><button id="kb-restart"
+                            class="kb-key">R</button></div>
+                    <div class="kb-row"><span class="kb-label">MUTE</span><button id="kb-mute" class="kb-key">M</button>
+                    </div>
+                    <div class="kb-row"><span class="kb-label">FPS</span><button id="kb-fps" class="kb-key">F</button>
+                    </div>
+                    <div class="kb-row"><span class="kb-label">VSYNC</span><button id="kb-vsync"
+                            class="kb-key">U</button></div>
+                    <div class="kb-row"><span class="kb-label">CPS</span><button id="kb-cps" class="kb-key">C</button>
+                    </div>
+                    <div class="kb-row"><span class="kb-label">CONFIRM</span><button id="kb-confirm"
+                            class="kb-key">ENTER</button></div>
+                    <div class="row" style="margin-top:14px"><button id="btn-kb-back" class="btn primary">BACK</button>
                     </div>
                 </div>
             </div>
