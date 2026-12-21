@@ -12,6 +12,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <meta name="theme-color" content="#e01226">
+    <meta property="og:title" content="FLAPPY WAVE">
+    <meta property="og:description" content="What if Flappy Bird had the Wave from Geometry Dash?">
+    <meta property="og:image" content="https://flappy-wave.onrender.com/og.png?v=2">
+    <meta property="og:url" content="https://flappy-wave.onrender.com/">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
     <style>
         :root {
             --bg0: #03040c;
@@ -1847,6 +1854,16 @@
             font: 400 14px 'VT323', monospace;
             color: #b9a8e8;
             margin-top: 10px
+        }
+
+        #game {
+            will-change: transform;
+            transform: translateZ(0)
+        }
+
+        .panel {
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch
         }
     </style>
 </head>

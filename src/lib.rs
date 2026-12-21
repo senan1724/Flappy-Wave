@@ -1013,16 +1013,20 @@ impl Game {
             .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
             .and_then(|el| el.closest("button, a").ok().flatten())
             .is_some();
-        if self.binds.hold.iter().any(|k| *k == code) {
+        let is_hold = self.binds.hold.iter().any(|k| *k == code);
+        if is_hold {
             if on_btn && code == "Space" { return; }
             let _ = e.prevent_default();
             audio_unlock();
             self.held_keys.insert(code.clone());
             self.sync_input();
             if !e.repeat() { self.press_action(); }
-            return;
         }
-        if code == self.binds.confirm { if on_btn { return; } audio_unlock(); self.press_action(); return; }
+        if code == self.binds.confirm && !is_hold {
+            if on_btn { return; }
+            audio_unlock();
+            self.press_action();
+        }
         if code == "Escape" {
             if !e.repeat() {
                 if self.keybinds_open() { self.close_keybinds(); }
@@ -1033,12 +1037,14 @@ impl Game {
             }
             return;
         }
-        if code == self.binds.pause { if !e.repeat() { self.toggle_pause(); } return; }
-        if code == self.binds.restart { if !e.repeat() { self.start_run(); } return; }
-        if code == self.binds.mute { if !e.repeat() { self.toggle_mute(); } return; }
-        if code == self.binds.fps { if !e.repeat() { self.toggle_perf(); } return; }
-        if code == self.binds.vsync { if !e.repeat() { self.toggle_vsync(); } return; }
-        if code == self.binds.cps { if !e.repeat() { self.toggle_cps(); } return; }
+        if !e.repeat() {
+            if code == self.binds.pause { self.toggle_pause(); }
+            if code == self.binds.restart { self.start_run(); }
+            if code == self.binds.mute { self.toggle_mute(); }
+            if code == self.binds.fps { self.toggle_perf(); }
+            if code == self.binds.vsync { self.toggle_vsync(); }
+            if code == self.binds.cps { self.toggle_cps(); }
+        }
     }
 
     fn on_key_up(&mut self, e: KeyboardEvent) {
@@ -1429,7 +1435,6 @@ impl Game {
             self.fps += (inst - self.fps) * a;
         }
         let t0 = js_sys::Date::now();
-        self.resize_check();
         match self.state {
             State::Menu => self.update_menu(dt),
             State::Playing => self.update_playing(dt),
@@ -1951,6 +1956,18 @@ fn wire(game: &Rc<RefCell<Game>>) {
             g.borrow_mut().auto_pause();
         });
     }
+    {
+        let g = game.clone();
+        listen!(&win, "resize", web_sys::Event, move |_e: web_sys::Event| {
+            g.borrow_mut().resize_check();
+        });
+    }
+    {
+        let g = game.clone();
+        listen!(&win, "orientationchange", web_sys::Event, move |_e: web_sys::Event| {
+            g.borrow_mut().resize_check();
+        });
+    }
 
     // hold-to-launch: pressing these buttons also counts as a hold
     for id in ["btn-launch", "btn-retry"] {
@@ -2149,6 +2166,7 @@ pub fn start() {
     let game = Rc::new(RefCell::new(Game::new()));
     GAME.with(|g| *g.borrow_mut() = Some(game.clone()));
     wire(&game);
+    game.borrow_mut().resize_check();
     spawn_loop(&game);
     spawn_pump(&game);
 }
